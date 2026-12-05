@@ -36,6 +36,7 @@ interface LuaSyncViewProps {
   syncKey: string;
   cloudflareUrl: string;
   backendProvider: string;
+  supabaseTableReady?: boolean;
   accounts: AccountSnapshot[];
   nowTs: number;
   liveConnected: boolean;
@@ -50,10 +51,19 @@ interface LuaSyncViewProps {
   ) => Promise<{ ok: boolean; username?: string; error?: string }>;
 }
 
+const SUPABASE_SETUP_SQL = `create table if not exists public.aa_vault_store (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.aa_vault_store enable row level security;`;
+
 export function LuaSyncView({
   syncKey,
   cloudflareUrl,
   backendProvider,
+  supabaseTableReady = true,
   accounts,
   nowTs,
   liveConnected,
@@ -76,6 +86,7 @@ export function LuaSyncView({
   const [copiedLoader, setCopiedLoader] = useState(false);
   const [copiedRawUrl, setCopiedRawUrl] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
   const [showFullCode, setShowFullCode] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
   const [diagRunning, setDiagRunning] = useState(false);
@@ -133,15 +144,17 @@ export function LuaSyncView({
 
   const providerLabel = cloudflareUrl
     ? 'Cloudflare Worker KV'
-    : backendProvider === 'vercel-kv'
-      ? 'Upstash Redis / Vercel KV (ถาวร)'
-      : backendProvider === 'cloudflare-worker'
-        ? 'Cloudflare Worker KV (ผ่าน Proxy)'
-        : backendProvider === 'cloudflare-kv-vercel'
-          ? 'Vercel + Cloudflare KV (ถาวร)'
-          : backendProvider === 'vercel-builtin'
-            ? 'Vercel API อัตโนมัติ'
-            : 'เซิร์ฟเวอร์อัตโนมัติ';
+    : backendProvider === 'supabase'
+      ? 'Supabase PostgreSQL (ถาวร · ไม่จำกัด Request)'
+      : backendProvider === 'vercel-kv'
+        ? 'Upstash Redis / Vercel KV (ถาวร)'
+        : backendProvider === 'cloudflare-worker'
+          ? 'Cloudflare Worker KV (ผ่าน Proxy)'
+          : backendProvider === 'cloudflare-kv-vercel'
+            ? 'Vercel + Cloudflare KV (ถาวร)'
+            : backendProvider === 'vercel-builtin'
+              ? 'Vercel API อัตโนมัติ'
+              : 'เซิร์ฟเวอร์อัตโนมัติ';
 
   const handleApplyKey = () => {
     const cleaned = keyInput.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
@@ -182,6 +195,16 @@ export function LuaSyncView({
       await navigator.clipboard.writeText(luaScript);
       setCopiedScript(true);
       setTimeout(() => setCopiedScript(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopySql = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
+      setCopiedSql(true);
+      setTimeout(() => setCopiedSql(false), 2000);
     } catch {
       // ignore
     }
@@ -322,15 +345,20 @@ export function LuaSyncView({
           type: 'warn',
           text: 'ลิงก์นี้เป็นหน้า Preview ของ AI Studio (ติดล็อกบัญชี Google) — Roblox จะดึง/ส่งข้อมูลตรงไม่ได้ ต้องเปิดเว็บจากลิงก์ Vercel จริงของคุณ หรือใช้ปุ่ม "คัดลอกข้อมูลเข้าเว็บ" ในเกมแล้ววางที่นี่',
         });
+      } else if (hData.provider === 'supabase' && hData.supabaseTableReady === false) {
+        setDiagResult({
+          type: 'warn',
+          text: 'เชื่อม Supabase สำเร็จแล้ว แต่ยังไม่ได้สร้างตาราง aa_vault_store — เปิด Supabase > SQL Editor แล้ววางโค้ด SQL ด้านบนกด Run 1 ครั้งครับ',
+        });
       } else if (hData.provider === 'vercel-builtin' && !hData.persistent) {
         setDiagResult({
           type: 'warn',
-          text: 'API ทำงานแล้ว แต่ Vercel ยังไม่ได้เชื่อม Upstash Redis (ข้อมูลใน /tmp จะไม่แชร์ข้ามรอบ) — เข้า Vercel > Storage เชื่อม Upstash แล้วกด Redeploy 1 ครั้ง',
+          text: 'API ทำงานแล้ว แต่ Vercel ยังไม่ได้เชื่อมฐานข้อมูล (ข้อมูลใน /tmp จะไม่แชร์ข้ามรอบ) — แนะนำตั้งค่า SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY ใน Vercel แล้ว Redeploy',
         });
       } else if (hData.provider === 'cloudflare-worker') {
         setDiagResult({
           type: 'warn',
-          text: 'ตอนนี้เว็บกำลังส่งต่อข้อมูลไปที่ Cloudflare Worker (โควต้า KV ฟรีจำกัด 1,000 ครั้ง/วัน อาจขึ้น HTTP 500 / Error 1101) — หากเชื่อม Upstash Redis ใน Vercel แล้ว แนะนำให้ลบตัวแปร CLOUDFLARE_WORKER_URL แล้วกด Redeploy เพื่อให้สลับมาใช้ Upstash Redis',
+          text: 'ตอนนี้เว็บกำลังส่งต่อข้อมูลไปที่ Cloudflare Worker (โควต้า KV ฟรีจำกัด 1,000 ครั้ง/วัน อาจขึ้น Error 1101) — หากเชื่อม Supabase หรือ Upstash แล้ว ให้ลบตัวแปร CLOUDFLARE_WORKER_URL แล้วกด Redeploy',
         });
       } else {
         setDiagResult({
@@ -391,16 +419,46 @@ export function LuaSyncView({
         </section>
       )}
 
-      {/* Warning when deployed on Vercel without Upstash Redis env vars bound yet */}
+      {/* Warning when Supabase is connected but aa_vault_store table has not been created yet */}
+      {!cloudflareUrl && backendProvider === 'supabase' && !supabaseTableReady && (
+        <section className="rounded-3xl bg-amber-500/[0.08] border border-amber-400/35 p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <AlertCircle size={18} className="text-amber-300 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs leading-relaxed">
+                <p className="font-bold text-amber-200">
+                  เชื่อม Supabase แล้ว! เหลือขั้นตอนสุดท้าย: สร้างตาราง aa_vault_store ใน Supabase 1 ครั้ง
+                </p>
+                <p className="text-amber-100/80">
+                  ไปที่ <strong className="text-white">Supabase Dashboard &gt; SQL Editor &gt; New query</strong> แล้ววางคำสั่งด้านล่างกด <strong className="text-white">Run</strong> จากนั้นรีเฟรชหน้านี้ได้เลยครับ
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopySql}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-xs font-semibold text-amber-200 hover:bg-amber-400/25 shrink-0 cursor-pointer"
+            >
+              {copiedSql ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedSql ? 'คัดลอก SQL แล้ว' : 'คัดลอก SQL'}</span>
+            </button>
+          </div>
+          <pre className="p-3 rounded-2xl bg-[#050709] border border-amber-400/20 text-[11px] font-mono text-amber-100 overflow-x-auto">
+            <code>{SUPABASE_SETUP_SQL}</code>
+          </pre>
+        </section>
+      )}
+
+      {/* Warning when deployed on Vercel without persistent DB env vars bound yet */}
       {!isPreviewHost && !cloudflareUrl && backendProvider === 'vercel-builtin' && (
         <section className="rounded-3xl bg-amber-500/[0.08] border border-amber-400/35 p-4 sm:p-5 flex items-start gap-3">
           <AlertCircle size={18} className="text-amber-300 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs leading-relaxed">
             <p className="font-bold text-amber-200">
-              Vercel ยังไม่ได้เชื่อมฐานข้อมูลถาวร (Upstash Redis) — ข้อมูลที่สคริปต์ส่งเข้ามาอาจไม่ขึ้นหรือหายไป
+              Vercel ยังไม่ได้เชื่อมฐานข้อมูลถาวร (Supabase / Upstash) — ข้อมูลที่สคริปต์ส่งเข้ามาอาจไม่ขึ้นหรือหายไป
             </p>
             <p className="text-amber-100/80">
-              หากติดตั้ง <strong className="text-white">Upstash for Redis</strong> ใน Vercel แล้ว กรุณาตรวจสอบว่าเชื่อมต่อกับโปรเจกต์นี้ในเมนู <strong className="text-white">Storage</strong> และกด <strong className="text-white">Redeploy</strong> ใน Vercel 1 ครั้งเพื่อให้ระบบโหลดค่า Redis ใช้งานจริงครับ
+              แนะนำให้ใส่ตัวแปร <code className="font-mono text-amber-200">SUPABASE_URL</code> และ <code className="font-mono text-amber-200">SUPABASE_SERVICE_ROLE_KEY</code> ใน <strong className="text-white">Vercel &gt; Settings &gt; Environment Variables</strong> (ฟรี 500MB · ไม่จำกัด Request) แล้วกด <strong className="text-white">Redeploy</strong> 1 ครั้งครับ
             </p>
           </div>
         </section>
@@ -415,7 +473,7 @@ export function LuaSyncView({
               เว็บกำลังส่งข้อมูลผ่าน Cloudflare Worker (โควต้า KV ฟรีจำกัดเขียน 1,000 ครั้ง/วัน — ถ้าเต็มจะขึ้น HTTP 500)
             </p>
             <p className="text-amber-100/80">
-              หากคุณเชื่อมต่อ <strong className="text-white">Upstash for Redis</strong> บน Vercel แล้ว ให้เข้าไปที่ <strong className="text-white">Vercel &gt; Settings &gt; Environment Variables</strong> แล้วลบตัวแปร <code className="font-mono text-amber-200">CLOUDFLARE_WORKER_URL</code> (หรือ Deploy โค้ดล่าสุดนี้) ระบบจะสลับไปใช้ Upstash Redis ที่รับซิงค์ได้วันละ 16,000+ ครั้งให้อัตโนมัติครับ
+              หากคุณเชื่อมต่อ <strong className="text-white">Supabase</strong> หรือ <strong className="text-white">Upstash Redis</strong> บน Vercel แล้ว ให้เข้าไปที่ <strong className="text-white">Vercel &gt; Settings &gt; Environment Variables</strong> แล้วลบตัวแปร <code className="font-mono text-amber-200">CLOUDFLARE_WORKER_URL</code> (หรือ Deploy โค้ดล่าสุดนี้) ระบบจะสลับไปใช้ฐานข้อมูลใหม่ให้อัตโนมัติครับ
             </p>
           </div>
         </section>
@@ -865,7 +923,7 @@ export function LuaSyncView({
                     เชื่อมต่อ Cloudflare Worker แยก (ตัวเลือกเสริม)
                   </h3>
                   <p className="text-xs text-zinc-500 mt-0.5">
-                    หากผูก Upstash Redis บน Vercel แล้วไม่จำเป็นต้องตั้งค่าส่วนนี้
+                    หากผูก Supabase หรือ Upstash Redis บน Vercel แล้วไม่จำเป็นต้องตั้งค่าส่วนนี้
                   </p>
                 </div>
                 {cloudflareUrl && (

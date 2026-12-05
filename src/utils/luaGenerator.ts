@@ -2351,7 +2351,7 @@ function Hub.SyncToWeb(force, reason)
 				end
 				local isQuotaOrServer = lastCode >= 500 or lastCode == 429 or lastBody:find("Error 1101") ~= nil
 				local toastSub = serverErr and serverErr:sub(1, 70)
-					or (isQuotaOrServer and "เซิร์ฟเวอร์ขัดข้อง — เช็ค Upstash Redis / โควต้า KV บน Vercel" or "เช็ค URL หรือกดปุ่มคัดลอกเข้าเว็บ")
+					or (isQuotaOrServer and "เซิร์ฟเวอร์ขัดข้อง — เช็คฐานข้อมูล (Supabase / Upstash) บน Vercel" or "เช็ค URL หรือกดปุ่มคัดลอกเข้าเว็บ")
 				Hub.SyncStatus = "HTTP " .. tostring(lastCode) .. " • ลองใหม่อัตโนมัติ"
 				if not Hub.FailNotified then
 					Hub.FailNotified = true

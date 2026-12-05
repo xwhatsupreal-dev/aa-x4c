@@ -1291,7 +1291,44 @@ async function readBodyText(req: Req, maxBytes = 1_500_000): Promise<string> {
   });
 }
 
-// 1) Upstash Redis / Vercel KV (automatically available via 1-click Vercel Storage Marketplace)
+// 1) Supabase PostgreSQL REST API (Recommended: Unlimited requests on Free tier)
+function getSupabaseConfig(): { url: string; key: string } | null {
+  const isValidHttpUrl = (val: string) => /^https?:\/\/[a-zA-Z0-9.-]+/.test(val);
+  const directUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const directKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  ).trim();
+  if (directUrl && directKey && isValidHttpUrl(directUrl)) {
+    return { url: directUrl, key: directKey };
+  }
+
+  // Also support prefixed Marketplace env vars (e.g. STORAGE_SUPABASE_URL / *_SUPABASE_URL)
+  for (const [envKey, value] of Object.entries(process.env)) {
+    if (!value) continue;
+    if (envKey.endsWith('_SUPABASE_URL')) {
+      const prefix = envKey.slice(0, -'_SUPABASE_URL'.length);
+      const token = (
+        process.env[`${prefix}_SUPABASE_SERVICE_ROLE_KEY`] ||
+        process.env[`${prefix}_SUPABASE_SECRET_KEY`] ||
+        ''
+      ).trim();
+      const url = value.trim().replace(/\/+$/, '');
+      if (url && token && isValidHttpUrl(url)) return { url, key: token };
+    }
+  }
+
+  return null;
+}
+
+// 2) Upstash Redis / Vercel KV (automatically available via 1-click Vercel Storage Marketplace)
 function getRedisConfig() {
   const directUrl = (
     process.env.KV_REST_API_URL ||
@@ -1327,7 +1364,7 @@ function getRedisConfig() {
   return null;
 }
 
-// 2) Direct Cloudflare KV REST API (if configured via Vercel Env)
+// 3) Direct Cloudflare KV REST API (if configured via Vercel Env)
 function getCfKvConfig() {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
   const namespaceId = process.env.CLOUDFLARE_KV_NAMESPACE_ID?.trim();
@@ -1339,12 +1376,67 @@ function getCfKvConfig() {
 }
 
 function detectProvider(): { name: string; persistent: boolean } {
+  if (getSupabaseConfig()) return { name: 'supabase', persistent: true };
   if (getRedisConfig()) return { name: 'vercel-kv', persistent: true };
   if (getCfKvConfig()) return { name: 'cloudflare-kv-vercel', persistent: true };
   return { name: 'vercel-builtin', persistent: false };
 }
 
+async function checkSupabaseTableHealth(): Promise<{ ready: boolean; error?: string }> {
+  const sb = getSupabaseConfig();
+  if (!sb) return { ready: false, error: 'not_configured' };
+  try {
+    const res = await fetch(`${sb.url}/rest/v1/aa_vault_store?select=key&limit=1`, {
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+        Accept: 'application/json',
+      },
+    });
+    if (res.ok) return { ready: true };
+    const text = await res.text().catch(() => '');
+    const missingTable =
+      res.status === 404 ||
+      text.includes('42P01') ||
+      text.includes('PGRST205') ||
+      text.includes('does not exist');
+    return {
+      ready: false,
+      error: missingTable ? 'missing_table' : `http_${res.status}`,
+    };
+  } catch {
+    return { ready: false, error: 'unreachable' };
+  }
+}
+
 async function storeGet<T>(key: string): Promise<T | null> {
+  const sb = getSupabaseConfig();
+  if (sb) {
+    const endpoint = `${sb.url}/rest/v1/aa_vault_store?key=eq.${encodeURIComponent(key)}&select=value&limit=1`;
+    const res = await fetch(endpoint, {
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      const missingTable =
+        res.status === 404 ||
+        errText.includes('42P01') ||
+        errText.includes('PGRST205') ||
+        errText.includes('does not exist');
+      throw new Error(
+        missingTable
+          ? 'Supabase missing table aa_vault_store'
+          : `Supabase GET failed: ${res.status}`
+      );
+    }
+    const rows = (await res.json()) as Array<{ value?: T }>;
+    return rows?.[0]?.value ?? null;
+  }
+
   const redis = getRedisConfig();
   if (redis) {
     const res = await fetch(redis.url, {
@@ -1385,7 +1477,117 @@ async function storeGet<T>(key: string): Promise<T | null> {
   return null;
 }
 
+async function checkAssetsExist(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const existing = new Set<string>();
+  const uncached: string[] = [];
+
+  for (const id of ids) {
+    if (!/^\d{4,15}$/.test(id)) continue;
+    if (uploadedAssetCache.has(id)) {
+      existing.add(id);
+    } else {
+      uncached.push(id);
+    }
+  }
+
+  if (uncached.length > 0) {
+    const sb = getSupabaseConfig();
+    if (sb) {
+      try {
+        const keyFilter = uncached.map((id) => `"asset:${id}"`).join(',');
+        const endpoint = `${sb.url}/rest/v1/aa_vault_store?key=in.(${encodeURIComponent(keyFilter)})&select=key`;
+        const res = await fetch(endpoint, {
+          headers: {
+            apikey: sb.key,
+            Authorization: `Bearer ${sb.key}`,
+            Accept: 'application/json',
+          },
+        });
+        if (res.ok) {
+          const rows = (await res.json()) as Array<{ key?: string }>;
+          for (const row of rows) {
+            if (typeof row?.key === 'string' && row.key.startsWith('asset:')) {
+              existing.add(row.key.slice(6));
+            }
+          }
+          return ids.filter((id) => existing.has(id));
+        }
+      } catch {
+        // Fall through to individual checks if batch query fails
+      }
+    }
+
+    const redis = getRedisConfig();
+    if (redis) {
+      try {
+        const res = await fetch(`${redis.url}/pipeline`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${redis.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(uncached.map((id) => ['EXISTS', `asset:${id}`])),
+        });
+        if (res.ok) {
+          const results = (await res.json()) as Array<{ result?: number }>;
+          uncached.forEach((id, idx) => {
+            if (Number(results?.[idx]?.result) > 0) {
+              existing.add(id);
+            }
+          });
+          return ids.filter((id) => existing.has(id));
+        }
+      } catch {
+        // Fall through
+      }
+    }
+
+    const checks = await Promise.all(
+      uncached.map(async (id) => ((await getUploadedAssetPng(id)) ? id : null))
+    );
+    for (const hit of checks) {
+      if (hit) existing.add(hit);
+    }
+  }
+
+  return ids.filter((id) => existing.has(id));
+}
+
 async function storePut(key: string, value: unknown): Promise<void> {
+  const sb = getSupabaseConfig();
+  if (sb) {
+    const endpoint = `${sb.url}/rest/v1/aa_vault_store?on_conflict=key`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        key,
+        value,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      const missingTable =
+        res.status === 404 ||
+        errText.includes('42P01') ||
+        errText.includes('PGRST205') ||
+        errText.includes('does not exist');
+      throw new Error(
+        missingTable
+          ? 'Supabase missing table aa_vault_store'
+          : `Supabase PUT failed: ${res.status}`
+      );
+    }
+    return;
+  }
+
   const redis = getRedisConfig();
   if (redis) {
     const res = await fetch(redis.url, {
@@ -3776,7 +3978,7 @@ function Hub.SyncToWeb(force, reason)
 				end
 				local isQuotaOrServer = lastCode >= 500 or lastCode == 429 or lastBody:find("Error 1101") ~= nil
 				local toastSub = serverErr and serverErr:sub(1, 70)
-					or (isQuotaOrServer and "เซิร์ฟเวอร์ขัดข้อง — เช็ค Upstash Redis / โควต้า KV บน Vercel" or "เช็ค URL หรือกดปุ่มคัดลอกเข้าเว็บ")
+					or (isQuotaOrServer and "เซิร์ฟเวอร์ขัดข้อง — เช็คฐานข้อมูล (Supabase / Upstash) บน Vercel" or "เช็ค URL หรือกดปุ่มคัดลอกเข้าเว็บ")
 				Hub.SyncStatus = "HTTP " .. tostring(lastCode) .. " • ลองใหม่อัตโนมัติ"
 				if not Hub.FailNotified then
 					Hub.FailNotified = true
@@ -5163,7 +5365,7 @@ export default async function handler(req: Req, res: ServerResponse) {
     return;
   }
 
-  // Check whether the server already has real in-game uploaded texture(s) to avoid duplicate uploads
+  // Check whether the server already has real in-game uploaded texture(s) without pulling image bodies
   if (req.method === 'GET' && pathname === '/api/asset-exists') {
     const rawSingle = (parsedUrl.searchParams.get('id') || '').trim();
     const rawMulti = (parsedUrl.searchParams.get('ids') || '').trim();
@@ -5172,10 +5374,7 @@ export default async function handler(req: Req, res: ServerResponse) {
       .map((s) => s.trim())
       .filter((s) => /^\d{4,15}$/.test(s))
       .slice(0, 32);
-    const checks = await Promise.all(
-      ids.map(async (id) => ((await getUploadedAssetPng(id)) ? id : null))
-    );
-    const existing = checks.filter((id): id is string => Boolean(id));
+    const existing = await checkAssetsExist(ids);
     sendJson(res, { ok: true, existing, exists: existing.length > 0 });
     return;
   }
@@ -5376,8 +5575,8 @@ export default async function handler(req: Req, res: ServerResponse) {
     return;
   }
 
-  // Detect persistent Vercel storage (Upstash Redis / direct Cloudflare KV REST) FIRST.
-  // If Upstash Redis is connected on Vercel, always use it directly instead of forwarding
+  // Detect persistent Vercel storage (Supabase -> Upstash Redis -> direct Cloudflare KV REST) FIRST.
+  // If Supabase or Upstash Redis is connected on Vercel, always use it directly instead of forwarding
   // to a legacy CLOUDFLARE_WORKER_URL (which can hit Cloudflare KV free 1,000 writes/day Error 1101).
   const provider = detectProvider();
   const workerProxyBase = (
@@ -5386,12 +5585,46 @@ export default async function handler(req: Req, res: ServerResponse) {
     .trim()
     .replace(/\/+$/, '');
 
-  // Helper: best-effort one-time migration from legacy Cloudflare Worker into Upstash Redis
+  // Helper: best-effort one-time migration from legacy Upstash Redis / Cloudflare Worker into active store
   async function loadRoomWithMigration(syncKey: string): Promise<Record<string, AccountSnapshot>> {
     const existingRoom = await storeGet<Record<string, AccountSnapshot>>(`room:${syncKey}`);
     if (existingRoom && typeof existingRoom === 'object') {
       return existingRoom;
     }
+
+    // If migrating from Upstash Redis to Supabase, try pulling existing room once (ignores errors if Redis is rate-limited)
+    if (provider.name === 'supabase') {
+      const legacyRedis = getRedisConfig();
+      if (legacyRedis && syncKey) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          const res = await fetch(legacyRedis.url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${legacyRedis.token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(['GET', `room:${syncKey}`]),
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const data = (await res.json()) as { result?: string | null };
+            if (data?.result) {
+              const parsed = JSON.parse(data.result) as Record<string, AccountSnapshot>;
+              if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+                await storePut(`room:${syncKey}`, parsed).catch(() => {});
+                return parsed;
+              }
+            }
+          }
+        } catch {
+          // Upstash unavailable or rate-limited — continue cleanly on Supabase
+        }
+      }
+    }
+
     if (provider.persistent && workerProxyBase && syncKey) {
       try {
         const controller = new AbortController();
@@ -5417,7 +5650,7 @@ export default async function handler(req: Req, res: ServerResponse) {
           }
         }
       } catch {
-        // Legacy worker unreachable or timed out — start fresh in Upstash Redis
+        // Legacy worker unreachable or timed out — start fresh
       }
     }
     return {};
@@ -5452,7 +5685,7 @@ export default async function handler(req: Req, res: ServerResponse) {
           {
             ok: false,
             error:
-              'Cloudflare Worker Error 1101 (เต็มโควต้าเขียน 1,000 ครั้ง/วันของ Cloudflare KV ฟรี) — แนะนำเชื่อมต่อ Upstash Redis ใน Vercel Storage แล้วกด Redeploy หรือลบตัวแปร CLOUDFLARE_WORKER_URL',
+              'Cloudflare Worker Error 1101 (เต็มโควต้าเขียน 1,000 ครั้ง/วันของ Cloudflare KV ฟรี) — แนะนำเชื่อมต่อ Supabase หรือ Upstash Redis บน Vercel แล้วกด Redeploy หรือลบตัวแปร CLOUDFLARE_WORKER_URL',
             provider: 'cloudflare-worker',
             upstreamStatus: upstream.status,
           },
@@ -5498,12 +5731,17 @@ export default async function handler(req: Req, res: ServerResponse) {
       req.method === 'GET' &&
       (pathname === '/api' || pathname === '/api/index' || pathname === '/api/health')
     ) {
+      const supabaseHealth =
+        provider.name === 'supabase' ? await checkSupabaseTableHealth() : null;
       sendJson(res, {
         ok: true,
         serverless: true,
         provider: provider.name,
         persistent: provider.persistent,
         kvBound: provider.persistent,
+        supabaseConfigured: Boolean(getSupabaseConfig()),
+        supabaseTableReady: supabaseHealth ? supabaseHealth.ready : undefined,
+        supabaseStatus: supabaseHealth?.error,
         redisConfigured: Boolean(getRedisConfig()),
         legacyWorkerEnvPresent: Boolean(workerProxyBase),
         latestScriptVersion: SCRIPT_VERSION,
@@ -5517,13 +5755,30 @@ export default async function handler(req: Req, res: ServerResponse) {
       const syncKey = sanitizeKey(parsedUrl.searchParams.get('key'));
       const room = await loadRoomWithMigration(syncKey);
       const accounts = Object.values(room).sort((a, b) => b.lastSyncedAt - a.lastSyncedAt);
-      sendJson(res, {
+      const bodyStr = JSON.stringify({
         syncKey,
         accounts,
         provider: provider.name,
         latestScriptVersion: SCRIPT_VERSION,
         scriptUpdatedAt: SCRIPT_UPDATED_AT,
       });
+      const etag = `"${crypto.createHash('sha1').update(bodyStr).digest('hex')}"`;
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, {
+          ETag: etag,
+          'Cache-Control': 'private, no-cache',
+          ...CORS_HEADERS,
+        });
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'private, no-cache',
+        ETag: etag,
+        ...CORS_HEADERS,
+      });
+      res.end(bodyStr);
       return;
     }
 

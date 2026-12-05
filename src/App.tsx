@@ -90,6 +90,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const [liveConnected, setLiveConnected] = useState(false);
   const [backendProvider, setBackendProvider] = useState<string>('');
+  const [supabaseTableReady, setSupabaseTableReady] = useState<boolean>(true);
   const [isServerlessBackend, setIsServerlessBackend] = useState<boolean>(false);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
@@ -322,6 +323,9 @@ export default function App() {
         const serverless = Boolean(d?.serverless || d?.provider === 'cloudflare-worker');
         setIsServerlessBackend(serverless);
         setBackendProvider(typeof d?.provider === 'string' ? d.provider : 'express');
+        if (typeof d?.supabaseTableReady === 'boolean') {
+          setSupabaseTableReady(d.supabaseTableReady);
+        }
       })
       .catch(() => {
         if (!cancelled) setIsServerlessBackend(true);
@@ -332,7 +336,7 @@ export default function App() {
   }, [shareId, cloudflareUrl]);
 
   // Automatic real-time updates:
-  // - On Vercel / Cloudflare: poll every 10 seconds when tab is visible (saves 4x Redis/KV reads)
+  // - On Vercel / Cloudflare: poll every 25s when visible + instant sync on tab focus (saves 60%+ DB bandwidth)
   // - On Express server: subscribe via SSE
   useEffect(() => {
     if (shareId) {
@@ -345,8 +349,17 @@ export default function App() {
         if (document.visibilityState === 'visible') {
           fetchAccounts(true);
         }
-      }, 10000);
-      return () => window.clearInterval(timer);
+      }, 25_000);
+      const handleVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          fetchAccounts(true);
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibility);
+      return () => {
+        window.clearInterval(timer);
+        document.removeEventListener('visibilitychange', handleVisibility);
+      };
     }
 
     const es = new EventSource(`/api/events?key=${encodeURIComponent(syncKey)}`);
@@ -645,15 +658,17 @@ export default function App() {
 
   const storageShortLabel = cloudflareUrl
     ? 'Cloudflare KV'
-    : backendProvider === 'vercel-kv'
-      ? 'Upstash Redis'
-      : backendProvider === 'cloudflare-kv-vercel'
-        ? 'Cloudflare KV'
-        : backendProvider === 'vercel-builtin'
-          ? 'Vercel API'
-          : liveConnected
-            ? 'Live Server'
-            : 'Auto Sync';
+    : backendProvider === 'supabase'
+      ? 'Supabase'
+      : backendProvider === 'vercel-kv'
+        ? 'Upstash Redis'
+        : backendProvider === 'cloudflare-kv-vercel'
+          ? 'Cloudflare KV'
+          : backendProvider === 'vercel-builtin'
+            ? 'Vercel API'
+            : liveConnected
+              ? 'Live Server'
+              : 'Auto Sync';
 
   const handleManualRefresh = async () => {
     if (refreshing) return;
@@ -976,6 +991,7 @@ export default function App() {
             syncKey={syncKey}
             cloudflareUrl={cloudflareUrl}
             backendProvider={backendProvider}
+            supabaseTableReady={supabaseTableReady}
             accounts={accounts}
             nowTs={nowTs}
             liveConnected={liveConnected}
