@@ -262,7 +262,19 @@ export default function App() {
           const data = await res.json();
           if (!res.ok) {
             if (!silent) {
-              setLoadError(data.error || 'ไม่สามารถโหลดข้อมูลจากเซิร์ฟเวอร์ได้');
+              const detailStr = typeof data.detail === 'string' ? data.detail : '';
+              if (detailStr.includes('missing table aa_vault_store')) {
+                setSupabaseTableReady(false);
+                setLoadError(
+                  'เชื่อม Supabase แล้ว แต่ยังไม่ได้สร้างตาราง aa_vault_store ใน Supabase SQL Editor'
+                );
+              } else {
+                setLoadError(
+                  detailStr
+                    ? `${data.error || 'เกิดข้อผิดพลาดบนเซิร์ฟเวอร์'} (${detailStr})`
+                    : data.error || 'ไม่สามารถโหลดข้อมูลจากเซิร์ฟเวอร์ได้'
+                );
+              }
             }
             return;
           }
@@ -964,28 +976,6 @@ export default function App() {
             <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
             <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
           </div>
-        ) : loadError ? (
-          <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-12 text-center">
-            <p className="font-display text-lg font-bold text-white">{loadError}</p>
-            <div className="mt-6 flex items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => fetchAccounts(false)}
-                className="px-6 py-2.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] transition-colors cursor-pointer"
-              >
-                ลองใหม่อีกครั้ง
-              </button>
-              {shareId && (
-                <button
-                  type="button"
-                  onClick={handleExitShareMode}
-                  className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  กลับหน้าหลัก
-                </button>
-              )}
-            </div>
-          </div>
         ) : activeTab === 'sync' && !shareId ? (
           <LuaSyncView
             syncKey={syncKey}
@@ -1004,6 +994,37 @@ export default function App() {
             }}
             onSubmitScriptPacket={submitScriptPacket}
           />
+        ) : loadError ? (
+          <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-12 text-center">
+            <p className="font-display text-lg font-bold text-white">{loadError}</p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => fetchAccounts(false)}
+                className="px-6 py-2.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] transition-colors cursor-pointer"
+              >
+                ลองใหม่อีกครั้ง
+              </button>
+              {!shareId && !supabaseTableReady && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('sync')}
+                  className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-amber-400/40 text-amber-200 hover:text-white transition-colors cursor-pointer"
+                >
+                  ดูโค้ด SQL สร้างตาราง
+                </button>
+              )}
+              {shareId && (
+                <button
+                  type="button"
+                  onClick={handleExitShareMode}
+                  className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                >
+                  กลับหน้าหลัก
+                </button>
+              )}
+            </div>
+          </div>
         ) : !activeAccount ? (
           /* Empty State Card styled identically to uniqueclub-opm.vercel.app */
           <section className="space-y-4">

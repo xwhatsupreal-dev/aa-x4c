@@ -57,7 +57,9 @@ const SUPABASE_SETUP_SQL = `create table if not exists public.aa_vault_store (
   updated_at timestamptz not null default now()
 );
 
-alter table public.aa_vault_store enable row level security;`;
+alter table public.aa_vault_store enable row level security;
+
+notify pgrst, 'reload schema';`;
 
 export function LuaSyncView({
   syncKey,
