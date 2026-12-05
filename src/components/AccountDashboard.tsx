@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   Check,
@@ -1356,16 +1355,11 @@ export function AccountDashboard({
           </div>
 
           {/* Inline Expanded Unit Detail Bar when clicking one of the 6 unit portraits */}
-          <AnimatePresence initial={false}>
-            {activeUnit && (
-              <motion.div
-                key={`unit-detail-${selectedSlot}-${activeUnit.id}`}
-                initial={{ opacity: 0, y: -6, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.99 }}
-                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                className="mt-3 rounded-2xl bg-[#10151A] border border-[#10F5A0]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
+          {activeUnit && (
+            <div
+              key={`unit-detail-${selectedSlot}-${activeUnit.id}`}
+              className="mt-3 rounded-2xl bg-[#10151A] border border-[#10F5A0]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-ui-enter"
+            >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className="w-10 h-10 rounded-lg shrink-0 overflow-hidden flex items-center justify-center relative"
@@ -1431,9 +1425,8 @@ export function AccountDashboard({
                     </span>
                   )}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            </div>
+          )}
         </div>
 
         {/* MIDDLE: BIG-NUMBER METRIC TAB BAR (RollinShop 4-Tab Grid Pattern) */}
@@ -1659,15 +1652,7 @@ export function AccountDashboard({
         {/* ===================================================================
             TAB CONTENT TRANSITION WRAPPER
            =================================================================== */}
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeTab}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            className="flex flex-col min-w-0"
-          >
+        <div key={activeTab} className="flex flex-col min-w-0 animate-ui-enter">
         {/* ===================================================================
             TAB 1: ประวัติของดรอป (RollinShop Match / Reward History Feed Style)
            =================================================================== */}
@@ -1828,7 +1813,7 @@ export function AccountDashboard({
                     return (
                       <li
                         key={batch.id}
-                        className="cv-row grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)] transition-colors duration-150 hover:bg-white/[0.015] -mx-2 px-2 rounded-xl"
+                        className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)] transition-colors duration-150 hover:bg-white/[0.015] -mx-2 px-2 rounded-xl"
                       >
                         {/* Left Stage Thumbnail Card with Real In-Game Uploaded / Wiki Stage Artwork */}
                         <div
@@ -2054,7 +2039,7 @@ export function AccountDashboard({
                     return (
                       <div
                         key={`${t.kind}|${t.id}|${tier || ''}|${idx}`}
-                        className="cv-card flex items-center justify-between gap-3 rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#14191E] hover:-translate-y-0.5"
+                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#101418] p-3 transition-colors duration-150 hover:bg-[#14191E]"
                         style={{
                           boxShadow: `inset 0 0 0 1px ${meta.border}`,
                         }}
@@ -2356,7 +2341,7 @@ export function AccountDashboard({
                               return (
                                 <div
                                   key={`${it.kind}-${it.id}-${it.tier || ''}-${idx}`}
-                                  className="cv-card relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#141A20] hover:-translate-y-0.5"
+                                  className="relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-colors duration-150 hover:bg-[#141A20]"
                                   style={{
                                     boxShadow: `inset 0 0 0 1px ${meta.border}`,
                                   }}
@@ -2429,7 +2414,7 @@ export function AccountDashboard({
                       return (
                         <div
                           key={`${it.kind}-${it.id}-${it.tier || ''}-${idx}`}
-                          className="cv-card relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#141A20] hover:-translate-y-0.5"
+                          className="relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-colors duration-150 hover:bg-[#141A20]"
                           style={{
                             boxShadow: `inset 0 0 0 1px ${meta.border}`,
                           }}
@@ -2588,8 +2573,7 @@ export function AccountDashboard({
             </div>
           </>
         )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </section>
     </div>
   );

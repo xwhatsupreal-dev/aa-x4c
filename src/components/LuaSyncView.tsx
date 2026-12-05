@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AlertCircle,
@@ -577,15 +576,8 @@ export function LuaSyncView({
           </button>
         </div>
 
-        <AnimatePresence initial={false}>
-          {showChangelog && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="border-t border-white/[0.08] bg-[#080B0E] px-5 py-4 space-y-4"
-            >
+        {showChangelog && (
+          <div className="border-t border-white/[0.08] bg-[#080B0E] px-5 py-4 space-y-4 animate-ui-enter">
               {SCRIPT_CHANGELOG.map((rel, idx) => (
                 <div
                   key={rel.version}
@@ -613,9 +605,8 @@ export function LuaSyncView({
                   </ul>
                 </div>
               ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
       </section>
 
       {/* Auto-Sync Status Bar + Per-Account Version & Heartbeat Check */}
@@ -823,15 +814,8 @@ export function LuaSyncView({
           )}
         </div>
 
-        <AnimatePresence initial={false}>
-          {showFullCode && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="border-t border-white/[0.08]"
-            >
+        {showFullCode && (
+          <div className="border-t border-white/[0.08] animate-ui-enter">
               <div className="px-5 py-3 bg-[#0B0E11] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-zinc-400 truncate">
                   ส่งข้อมูลไปที่: <code className="font-mono text-zinc-200">{activeSyncEndpoint}</code>
@@ -858,9 +842,8 @@ export function LuaSyncView({
               <pre className="p-5 overflow-x-auto max-h-[380px] text-xs leading-relaxed font-mono text-zinc-300 bg-[#050709] smooth-scroll">
                 <code>{luaScript}</code>
               </pre>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </div>
+        )}
       </section>
 
       {/* Collapsible Advanced Settings */}
@@ -883,15 +866,8 @@ export function LuaSyncView({
           )}
         </button>
 
-        <AnimatePresence initial={false}>
-          {showAdvanced && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              className="border-t border-white/[0.08] p-5 space-y-6 bg-[#080B0E]"
-            >
+        {showAdvanced && (
+          <div className="border-t border-white/[0.08] p-5 space-y-6 bg-[#080B0E] animate-ui-enter">
             {/* Sync Key */}
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-zinc-200">
@@ -1104,9 +1080,8 @@ export function LuaSyncView({
                 </code>
               </pre>
             </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
       </section>
     </div>
   );

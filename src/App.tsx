@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   ArrowRight,
   Code2,
@@ -757,11 +756,10 @@ export default function App() {
           : `account-${activeAccount.accountId}`;
 
   return (
-    <MotionConfig reducedMotion="user">
     <div className="min-h-screen text-zinc-100 pb-28">
       {/* Floating Rounded Top Header (matching uniqueclub-opm.vercel.app) */}
       <header className="sticky top-0 z-30 pt-3 sm:pt-4 px-3 sm:px-6">
-        <div className="max-w-7xl mx-auto rounded-2xl bg-[#0B0E11]/90 backdrop-blur-xl border border-white/[0.09] px-3.5 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+        <div className="max-w-7xl mx-auto rounded-2xl bg-[#0B0E11]/95 border border-white/[0.09] px-3.5 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3 shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
           {/* Brand Logo */}
           <button
             type="button"
@@ -1035,15 +1033,8 @@ export default function App() {
           </section>
         )}
 
-        {/* Active View Content with Smooth View Transition */}
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={mainViewKey}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          >
+        {/* Active View Content with Non-blocking Smooth Entrance */}
+        <div key={mainViewKey} className="animate-ui-enter">
             {loading ? (
               <div className="grid grid-cols-1 lg:grid-cols-[21.5rem_minmax(0,1fr)] gap-4 animate-pulse">
                 <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
@@ -1150,8 +1141,7 @@ export default function App() {
                 onClearDrops={handleClearDrops}
               />
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </main>
 
       {/* Anchored Floating Bottom Navigation Dock */}
@@ -1160,7 +1150,7 @@ export default function App() {
         className="fixed bottom-0 inset-x-0 z-40 px-3 pb-3 pt-4 bg-gradient-to-t from-[#050709] via-[#050709]/95 to-transparent pointer-events-none"
       >
         <div
-          className={`max-w-lg mx-auto pointer-events-auto rounded-2xl bg-[#0C0F13]/95 backdrop-blur-xl border border-white/[0.10] p-1.5 grid gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.8)] ${
+          className={`max-w-lg mx-auto pointer-events-auto rounded-2xl bg-[#0C0F13]/96 border border-white/[0.10] p-1.5 grid gap-1 shadow-[0_12px_40px_rgba(0,0,0,0.8)] ${
             visibleNavItems.length === 3 ? 'grid-cols-3' : 'grid-cols-4'
           }`}
         >
@@ -1173,17 +1163,12 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl transition-colors duration-150 active:scale-[0.96] cursor-pointer ${
-                  active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                className={`relative flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl border transition-colors duration-150 active:scale-[0.96] cursor-pointer ${
+                  active
+                    ? 'bg-[#1A1F26] border-white/[0.10] text-white shadow-sm'
+                    : 'border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
                 }`}
               >
-                {active && (
-                  <motion.span
-                    layoutId="bottomNavPill"
-                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 rounded-xl bg-[#1A1F26] border border-white/[0.10] shadow-sm"
-                  />
-                )}
                 <span className="relative z-10">
                   <Icon
                     size={18}
@@ -1212,40 +1197,30 @@ export default function App() {
         aria-live="polite"
         className="fixed bottom-24 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"
       >
-        <AnimatePresence initial={false}>
-          {toasts.map((t) => (
-            <motion.div
-              key={t.uid}
-              layout
-              initial={{ opacity: 0, y: 12, scale: 0.96 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 24, scale: 0.96 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="pointer-events-auto rounded-2xl bg-[#0C1014]/95 backdrop-blur-md px-4 py-3 shadow-xl"
-              style={{ border: `1px solid ${t.border}` }}
-            >
-              <p className="text-xs font-semibold truncate" style={{ color: t.color }}>
-                {t.title}
-              </p>
-              <p className="mt-0.5 text-[11px] font-mono text-zinc-400">{t.subtitle}</p>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+        {toasts.map((t) => (
+          <div
+            key={t.uid}
+            className="pointer-events-auto rounded-2xl bg-[#0C1014]/95 px-4 py-3 shadow-xl animate-ui-enter"
+            style={{ border: `1px solid ${t.border}` }}
+          >
+            <p className="text-xs font-semibold truncate" style={{ color: t.color }}>
+              {t.title}
+            </p>
+            <p className="mt-0.5 text-[11px] font-mono text-zinc-400">{t.subtitle}</p>
+          </div>
+        ))}
       </div>
 
       {/* Share Check Link Modal */}
-      <AnimatePresence>
-        {shareModalOpen && activeAccount && !shareId && (
-          <ShareModal
-            account={activeAccount}
-            syncKey={syncKey}
-            apiBase={activeApiBase}
-            cloudflareUrl={cloudflareUrl}
-            onClose={() => setShareModalOpen(false)}
-          />
-        )}
-      </AnimatePresence>
+      {shareModalOpen && activeAccount && !shareId && (
+        <ShareModal
+          account={activeAccount}
+          syncKey={syncKey}
+          apiBase={activeApiBase}
+          cloudflareUrl={cloudflareUrl}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
     </div>
-    </MotionConfig>
   );
 }
