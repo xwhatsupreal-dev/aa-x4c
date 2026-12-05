@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   ArrowRight,
   Code2,
@@ -692,7 +693,18 @@ export default function App() {
     }
   };
 
+  const mainViewKey = loading
+    ? 'loading'
+    : activeTab === 'sync' && !shareId
+      ? 'sync'
+      : loadError
+        ? 'error'
+        : !activeAccount
+          ? 'empty'
+          : `account-${activeAccount.accountId}`;
+
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen text-zinc-100 pb-28">
       {/* Floating Rounded Top Header (matching uniqueclub-opm.vercel.app) */}
       <header className="sticky top-0 z-30 pt-3 sm:pt-4 px-3 sm:px-6">
@@ -860,7 +872,7 @@ export default function App() {
               <span className="text-[11px] text-zinc-500">แตะเพื่อสลับไอดี</span>
             </div>
 
-            <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5">
+            <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 smooth-scroll-x">
               {accounts.map((acc) => {
                 const selected = activeAccount?.accountId === acc.accountId && activeTab !== 'sync';
                 const online = isAccountOnline(
@@ -874,14 +886,14 @@ export default function App() {
                 return (
                   <div
                     key={acc.accountId}
-                    className={`group relative shrink-0 min-w-[205px] max-w-[248px] rounded-2xl border transition-all ${
+                    className={`group relative shrink-0 min-w-[205px] max-w-[248px] rounded-2xl border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:scale-[0.985] ${
                       selected
                         ? isDisc
                           ? 'bg-[#190F13] border-rose-500/60 shadow-[0_0_18px_rgba(244,63,94,0.14)]'
                           : 'bg-[#101816] border-[#10F5A0]/55 shadow-[0_0_18px_rgba(16,245,160,0.10)]'
                         : isDisc
                           ? 'bg-[#120B0E] border-rose-500/35 hover:border-rose-400/55'
-                          : 'bg-[#0B0E11] border-white/[0.08] hover:border-white/[0.16]'
+                          : 'bg-[#0B0E11] border-white/[0.08] hover:border-white/[0.18]'
                     }`}
                   >
                     <button
@@ -970,113 +982,123 @@ export default function App() {
           </section>
         )}
 
-        {/* Active View Content */}
-        {loading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[21.5rem_minmax(0,1fr)] gap-4 animate-pulse">
-            <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
-            <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
-          </div>
-        ) : activeTab === 'sync' && !shareId ? (
-          <LuaSyncView
-            syncKey={syncKey}
-            cloudflareUrl={cloudflareUrl}
-            backendProvider={backendProvider}
-            supabaseTableReady={supabaseTableReady}
-            accounts={accounts}
-            nowTs={nowTs}
-            liveConnected={liveConnected}
-            onChangeSyncKey={handleChangeSyncKey}
-            onConnectCloudflare={handleConnectCloudflare}
-            onDisconnectCloudflare={handleDisconnectCloudflare}
-            onOpenAccount={(accountId) => {
-              setSelectedAccountId(accountId);
-              setActiveTab('drops');
-            }}
-            onSubmitScriptPacket={submitScriptPacket}
-          />
-        ) : loadError ? (
-          <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-12 text-center">
-            <p className="font-display text-lg font-bold text-white">{loadError}</p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => fetchAccounts(false)}
-                className="px-6 py-2.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] transition-colors cursor-pointer"
-              >
-                ลองใหม่อีกครั้ง
-              </button>
-              {!shareId && !supabaseTableReady && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('sync')}
-                  className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-amber-400/40 text-amber-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  ดูโค้ด SQL สร้างตาราง
-                </button>
-              )}
-              {shareId && (
-                <button
-                  type="button"
-                  onClick={handleExitShareMode}
-                  className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  กลับหน้าหลัก
-                </button>
-              )}
-            </div>
-          </div>
-        ) : !activeAccount ? (
-          /* Empty State Card styled identically to uniqueclub-opm.vercel.app */
-          <section className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#10F5A0] shadow-[0_0_10px_#10F5A0]" />
-              <h2 className="font-display text-lg sm:text-xl font-bold text-white">
-                บัญชีที่ซิงค์เข้ามา <span className="text-[#10F5A0]">(0)</span>
-              </h2>
-            </div>
-
-            <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-14 text-center">
-              <div className="w-16 h-16 mx-auto rounded-2xl bg-[#10F5A0]/10 border border-[#10F5A0]/25 flex items-center justify-center text-[#10F5A0] shadow-[0_0_24px_rgba(16,245,160,0.14)]">
-                <Sparkles size={26} />
+        {/* Active View Content with Smooth View Transition */}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={mainViewKey}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {loading ? (
+              <div className="grid grid-cols-1 lg:grid-cols-[21.5rem_minmax(0,1fr)] gap-4 animate-pulse">
+                <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
+                <div className="h-[34rem] rounded-3xl bg-[#0B0E11] border border-white/[0.06]" />
               </div>
-
-              <h3 className="mt-6 font-display text-xl sm:text-2xl font-bold text-white">
-                ยังไม่มีบัญชีที่ซิงค์เข้ามา
-              </h3>
-              <p className="mt-2 text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-                คัดลอกสคริปต์ 1 บรรทัดไปรันในแมพ Anime Adventures แล้วทีม 6 ตัว กระเป๋าไอเทม
-                และประวัติของดรอปจะเด้งขึ้นมาและบันทึกค้างไว้ให้อัตโนมัติ
-              </p>
-
-              <div className="mt-8">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('sync')}
-                  className="inline-flex items-center gap-2 px-7 py-3.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] shadow-[0_0_28px_rgba(16,245,160,0.38)] transition-all cursor-pointer"
-                >
-                  <span>ไปคัดลอกสคริปต์ 1 บรรทัด</span>
-                  <ArrowRight size={16} />
-                </button>
+            ) : activeTab === 'sync' && !shareId ? (
+              <LuaSyncView
+                syncKey={syncKey}
+                cloudflareUrl={cloudflareUrl}
+                backendProvider={backendProvider}
+                supabaseTableReady={supabaseTableReady}
+                accounts={accounts}
+                nowTs={nowTs}
+                liveConnected={liveConnected}
+                onChangeSyncKey={handleChangeSyncKey}
+                onConnectCloudflare={handleConnectCloudflare}
+                onDisconnectCloudflare={handleDisconnectCloudflare}
+                onOpenAccount={(accountId) => {
+                  setSelectedAccountId(accountId);
+                  setActiveTab('drops');
+                }}
+                onSubmitScriptPacket={submitScriptPacket}
+              />
+            ) : loadError ? (
+              <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-12 text-center">
+                <p className="font-display text-lg font-bold text-white">{loadError}</p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fetchAccounts(false)}
+                    className="px-6 py-2.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                  >
+                    ลองใหม่อีกครั้ง
+                  </button>
+                  {!shareId && !supabaseTableReady && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('sync')}
+                      className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-amber-400/40 text-amber-200 hover:text-white active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                    >
+                      ดูโค้ด SQL สร้างตาราง
+                    </button>
+                  )}
+                  {shareId && (
+                    <button
+                      type="button"
+                      onClick={handleExitShareMode}
+                      className="px-5 py-2.5 text-sm font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white active:scale-[0.97] transition-all duration-150 cursor-pointer"
+                    >
+                      กลับหน้าหลัก
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </section>
-        ) : (
-          <AccountDashboard
-            account={activeAccount}
-            nowTs={nowTs}
-            syncKey={syncKey}
-            storageLabel={storageShortLabel}
-            isReadOnly={Boolean(shareId)}
-            activeTab={activeTab === 'sync' ? 'drops' : activeTab}
-            onTabChange={(tab) => setActiveTab(tab)}
-            onOpenSync={shareId ? undefined : () => setActiveTab('sync')}
-            onOpenShare={shareId ? undefined : () => setShareModalOpen(true)}
-            onClearDrops={handleClearDrops}
-          />
-        )}
+            ) : !activeAccount ? (
+              /* Empty State Card */
+              <section className="space-y-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#10F5A0] shadow-[0_0_10px_#10F5A0]" />
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+                    บัญชีที่ซิงค์เข้ามา <span className="text-[#10F5A0]">(0)</span>
+                  </h2>
+                </div>
+
+                <div className="rounded-3xl bg-[#0B0E11] border border-white/[0.08] px-6 py-14 text-center">
+                  <div className="w-16 h-16 mx-auto rounded-2xl bg-[#10F5A0]/10 border border-[#10F5A0]/25 flex items-center justify-center text-[#10F5A0] shadow-[0_0_24px_rgba(16,245,160,0.14)]">
+                    <Sparkles size={26} />
+                  </div>
+
+                  <h3 className="mt-6 font-display text-xl sm:text-2xl font-bold text-white">
+                    ยังไม่มีบัญชีที่ซิงค์เข้ามา
+                  </h3>
+                  <p className="mt-2 text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    คัดลอกสคริปต์ 1 บรรทัดไปรันในแมพ Anime Adventures แล้วทีม 6 ตัว กระเป๋าไอเทม
+                    และประวัติของดรอปจะเด้งขึ้นมาและบันทึกค้างไว้ให้อัตโนมัติ
+                  </p>
+
+                  <div className="mt-8">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('sync')}
+                      className="inline-flex items-center gap-2 px-7 py-3.5 text-sm font-bold rounded-full bg-[#10F5A0] text-[#04150E] hover:bg-[#28FFA9] active:scale-[0.97] shadow-[0_0_28px_rgba(16,245,160,0.38)] transition-all duration-150 cursor-pointer"
+                    >
+                      <span>ไปคัดลอกสคริปต์ 1 บรรทัด</span>
+                      <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <AccountDashboard
+                account={activeAccount}
+                nowTs={nowTs}
+                syncKey={syncKey}
+                storageLabel={storageShortLabel}
+                isReadOnly={Boolean(shareId)}
+                activeTab={activeTab === 'sync' ? 'drops' : activeTab}
+                onTabChange={(tab) => setActiveTab(tab)}
+                onOpenSync={shareId ? undefined : () => setActiveTab('sync')}
+                onOpenShare={shareId ? undefined : () => setShareModalOpen(true)}
+                onClearDrops={handleClearDrops}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
-      {/* Anchored Floating Bottom Navigation Dock (matching uniqueclub-opm.vercel.app) */}
+      {/* Anchored Floating Bottom Navigation Dock */}
       <nav
         aria-label="เมนูหลัก"
         className="fixed bottom-0 inset-x-0 z-40 px-3 pb-3 pt-4 bg-gradient-to-t from-[#050709] via-[#050709]/95 to-transparent pointer-events-none"
@@ -1095,16 +1117,23 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`relative flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#1A1F26] border border-white/[0.10] text-white shadow-sm'
-                    : 'border border-transparent text-zinc-400 hover:text-zinc-200'
+                className={`relative flex flex-col items-center justify-center gap-1 py-2 px-2 rounded-xl transition-colors duration-150 active:scale-[0.96] cursor-pointer ${
+                  active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <span className="relative">
+                {active && (
+                  <motion.span
+                    layoutId="bottomNavPill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                    className="absolute inset-0 rounded-xl bg-[#1A1F26] border border-white/[0.10] shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">
                   <Icon
                     size={18}
-                    className={active ? 'text-[#10F5A0]' : 'text-zinc-400'}
+                    className={`transition-colors duration-150 ${
+                      active ? 'text-[#10F5A0]' : 'text-zinc-400'
+                    }`}
                   />
                   {showUpdateDot && (
                     <span
@@ -1113,7 +1142,7 @@ export default function App() {
                     />
                   )}
                 </span>
-                <span className="text-[11px] font-semibold leading-none whitespace-nowrap">
+                <span className="relative z-10 text-[11px] font-semibold leading-none whitespace-nowrap">
                   {item.label}
                 </span>
               </button>
@@ -1123,14 +1152,19 @@ export default function App() {
       </nav>
 
       {/* Live Toast Notifications */}
-      {toasts.length > 0 && (
-        <div
-          aria-live="polite"
-          className="fixed bottom-24 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"
-        >
+      <div
+        aria-live="polite"
+        className="fixed bottom-24 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)] pointer-events-none"
+      >
+        <AnimatePresence initial={false}>
           {toasts.map((t) => (
-            <div
+            <motion.div
               key={t.uid}
+              layout
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 24, scale: 0.96 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="pointer-events-auto rounded-2xl bg-[#0C1014]/95 backdrop-blur-md px-4 py-3 shadow-xl"
               style={{ border: `1px solid ${t.border}` }}
             >
@@ -1138,21 +1172,24 @@ export default function App() {
                 {t.title}
               </p>
               <p className="mt-0.5 text-[11px] font-mono text-zinc-400">{t.subtitle}</p>
-            </div>
+            </motion.div>
           ))}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
 
       {/* Share Check Link Modal */}
-      {shareModalOpen && activeAccount && !shareId && (
-        <ShareModal
-          account={activeAccount}
-          syncKey={syncKey}
-          apiBase={activeApiBase}
-          cloudflareUrl={cloudflareUrl}
-          onClose={() => setShareModalOpen(false)}
-        />
-      )}
+      <AnimatePresence>
+        {shareModalOpen && activeAccount && !shareId && (
+          <ShareModal
+            account={activeAccount}
+            syncKey={syncKey}
+            apiBase={activeApiBase}
+            cloudflareUrl={cloudflareUrl}
+            onClose={() => setShareModalOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

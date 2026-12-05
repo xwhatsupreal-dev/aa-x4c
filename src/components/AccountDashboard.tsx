@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
   Check,
@@ -1355,75 +1356,84 @@ export function AccountDashboard({
           </div>
 
           {/* Inline Expanded Unit Detail Bar when clicking one of the 6 unit portraits */}
-          {activeUnit && (
-            <div className="mt-3 rounded-2xl bg-[#10151A] border border-[#10F5A0]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-10 h-10 rounded-lg shrink-0 overflow-hidden flex items-center justify-center"
-                  style={{
-                    backgroundColor: RARITY_META[activeUnit.rarity].softBg,
-                    border: `1px solid ${RARITY_META[activeUnit.rarity].border}`,
-                  }}
-                >
-                  <RobloxAssetThumb
-                    kind="unit"
-                    name={activeUnit.name}
-                    itemId={activeUnit.id}
-                    alt={activeUnit.name}
-                    className="w-full h-full object-cover object-top"
-                    fallback={
-                      <ItemEmblem
-                        kind="unit"
-                        rarity={activeUnit.rarity}
-                        name={activeUnit.name}
-                        shiny={activeUnit.shiny}
-                        size="md"
-                      />
-                    }
-                  />
-                </div>
-                <div className="min-w-0">
-                  <p
-                    className="text-sm font-bold truncate"
-                    style={{ color: RARITY_META[activeUnit.rarity].text }}
+          <AnimatePresence initial={false}>
+            {activeUnit && (
+              <motion.div
+                key={`unit-detail-${selectedSlot}-${activeUnit.id}`}
+                initial={{ opacity: 0, y: -6, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                className="mt-3 rounded-2xl bg-[#10151A] border border-[#10F5A0]/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="w-10 h-10 rounded-lg shrink-0 overflow-hidden flex items-center justify-center relative"
+                    style={{
+                      backgroundColor: RARITY_META[activeUnit.rarity].softBg,
+                      border: `1px solid ${RARITY_META[activeUnit.rarity].border}`,
+                    }}
                   >
-                    {activeUnit.name}
-                    {activeUnit.shiny ? ' ✦ Shiny' : ''}
-                  </p>
-                  <p className="text-[11px] font-mono text-zinc-500 truncate">
-                    ช่องที่ 0{selectedSlot} · ID: {activeUnit.id}
-                  </p>
+                    <RobloxAssetThumb
+                      kind="unit"
+                      name={activeUnit.name}
+                      itemId={activeUnit.id}
+                      alt={activeUnit.name}
+                      className="w-full h-full object-cover object-top"
+                      fallback={
+                        <ItemEmblem
+                          kind="unit"
+                          rarity={activeUnit.rarity}
+                          name={activeUnit.name}
+                          shiny={activeUnit.shiny}
+                          size="md"
+                        />
+                      }
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p
+                      className="text-sm font-bold truncate"
+                      style={{ color: RARITY_META[activeUnit.rarity].text }}
+                    >
+                      {activeUnit.name}
+                      {activeUnit.shiny ? ' ✦ Shiny' : ''}
+                    </p>
+                    <p className="text-[11px] font-mono text-zinc-500 truncate">
+                      ช่องที่ 0{selectedSlot} · ID: {activeUnit.id}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                <span className="text-zinc-400">
-                  ระดับ:{' '}
-                  <strong style={{ color: RARITY_META[activeUnit.rarity].text }}>
-                    {activeUnit.rarity}
-                  </strong>
-                </span>
-                <span className="text-zinc-400 font-mono tabular-nums">
-                  Lv.<strong className="text-white">{activeUnit.level ?? 1}</strong>
-                </span>
-                <span className="text-zinc-400">
-                  Trait:{' '}
-                  <strong className="text-[#10F5A0]">
-                    {activeUnit.traits?.length
-                      ? activeUnit.traits.join(', ')
-                      : 'ไม่มี'}
-                  </strong>
-                </span>
-                {activeUnit.stats && (
-                  <span className="text-zinc-400 font-mono tabular-nums">
-                    DMG <strong className="text-white">{activeUnit.stats.dmg ?? '-'}</strong> / SPA{' '}
-                    <strong className="text-white">{activeUnit.stats.spa ?? '-'}</strong> / RNG{' '}
-                    <strong className="text-white">{activeUnit.stats.rng ?? '-'}</strong>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                  <span className="text-zinc-400">
+                    ระดับ:{' '}
+                    <strong style={{ color: RARITY_META[activeUnit.rarity].text }}>
+                      {activeUnit.rarity}
+                    </strong>
                   </span>
-                )}
-              </div>
-            </div>
-          )}
+                  <span className="text-zinc-400 font-mono tabular-nums">
+                    Lv.<strong className="text-white">{activeUnit.level ?? 1}</strong>
+                  </span>
+                  <span className="text-zinc-400">
+                    Trait:{' '}
+                    <strong className="text-[#10F5A0]">
+                      {activeUnit.traits?.length
+                        ? activeUnit.traits.join(', ')
+                        : 'ไม่มี'}
+                    </strong>
+                  </span>
+                  {activeUnit.stats && (
+                    <span className="text-zinc-400 font-mono tabular-nums">
+                      DMG <strong className="text-white">{activeUnit.stats.dmg ?? '-'}</strong> / SPA{' '}
+                      <strong className="text-white">{activeUnit.stats.spa ?? '-'}</strong> / RNG{' '}
+                      <strong className="text-white">{activeUnit.stats.rng ?? '-'}</strong>
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* MIDDLE: BIG-NUMBER METRIC TAB BAR (RollinShop 4-Tab Grid Pattern) */}
@@ -1647,6 +1657,18 @@ export function AccountDashboard({
         </div>
 
         {/* ===================================================================
+            TAB CONTENT TRANSITION WRAPPER
+           =================================================================== */}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            className="flex flex-col min-w-0"
+          >
+        {/* ===================================================================
             TAB 1: ประวัติของดรอป (RollinShop Match / Reward History Feed Style)
            =================================================================== */}
         {activeTab === 'drops' && (
@@ -1711,11 +1733,11 @@ export function AccountDashboard({
                       className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-[#101418] border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#10F5A0]/50"
                     />
                   </div>
-                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
+                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0 smooth-scroll-x">
                     <button
                       type="button"
                       onClick={() => setDropRarity('ALL')}
-                      className={`px-2.5 py-1 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         dropRarity === 'ALL'
                           ? 'bg-white/[0.12] text-white'
                           : 'text-zinc-500 hover:text-zinc-300'
@@ -1731,7 +1753,7 @@ export function AccountDashboard({
                           key={r}
                           type="button"
                           onClick={() => setDropRarity(active ? 'ALL' : r)}
-                          className="px-2.5 py-1 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 cursor-pointer"
+                          className="px-2.5 py-1 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                           style={{
                             backgroundColor: active ? meta.softBg : 'transparent',
                             color: active ? meta.text : '#9CA3AF',
@@ -1750,7 +1772,7 @@ export function AccountDashboard({
             </div>
 
             {/* Feed Rows */}
-            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto px-4 py-2 sm:px-5">
+            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto px-4 py-2 sm:px-5 smooth-scroll">
               {dropBatches.length === 0 ? (
                 <div className="py-16 text-center">
                   <div className="w-12 h-12 mx-auto rounded-2xl bg-[#10F5A0]/10 border border-[#10F5A0]/25 flex items-center justify-center text-[#10F5A0]">
@@ -1806,7 +1828,7 @@ export function AccountDashboard({
                     return (
                       <li
                         key={batch.id}
-                        className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)]"
+                        className="cv-row grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 py-3.5 sm:grid-cols-[7.75rem_minmax(0,1fr)] transition-colors duration-150 hover:bg-white/[0.015] -mx-2 px-2 rounded-xl"
                       >
                         {/* Left Stage Thumbnail Card with Real In-Game Uploaded / Wiki Stage Artwork */}
                         <div
@@ -2007,7 +2029,7 @@ export function AccountDashboard({
               )}
             </div>
 
-            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto p-4 sm:p-5">
+            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto p-4 sm:p-5 smooth-scroll">
               {sortedTotals.length === 0 ? (
                 <div className="py-16 text-center">
                   <div className="w-12 h-12 mx-auto rounded-2xl bg-[#10F5A0]/10 border border-[#10F5A0]/25 flex items-center justify-center text-[#10F5A0]">
@@ -2032,7 +2054,7 @@ export function AccountDashboard({
                     return (
                       <div
                         key={`${t.kind}|${t.id}|${tier || ''}|${idx}`}
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-[#101418] p-3 transition-colors hover:bg-[#14191E]"
+                        className="cv-card flex items-center justify-between gap-3 rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#14191E] hover:-translate-y-0.5"
                         style={{
                           boxShadow: `inset 0 0 0 1px ${meta.border}`,
                         }}
@@ -2206,7 +2228,7 @@ export function AccountDashboard({
 
               {/* Category Filter Strip */}
               {invGroups.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 smooth-scroll-x">
                   <button
                     type="button"
                     onClick={() => setInvGroup('ALL')}
@@ -2236,11 +2258,11 @@ export function AccountDashboard({
               )}
 
               {/* Rarity Filter Strip */}
-              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5 smooth-scroll-x">
                 <button
                   type="button"
                   onClick={() => setInvRarity('ALL')}
-                  className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-2.5 py-0.5 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     invRarity === 'ALL'
                       ? 'bg-white/[0.12] text-white'
                       : 'text-zinc-500 hover:text-zinc-300'
@@ -2256,7 +2278,7 @@ export function AccountDashboard({
                       key={r}
                       type="button"
                       onClick={() => setInvRarity(active ? 'ALL' : r)}
-                      className="px-2.5 py-0.5 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 cursor-pointer"
+                      className="px-2.5 py-0.5 text-[11px] font-medium rounded-full whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                       style={{
                         backgroundColor: active ? meta.softBg : 'transparent',
                         color: active ? meta.text : '#9CA3AF',
@@ -2273,7 +2295,7 @@ export function AccountDashboard({
             </div>
 
             {/* Inventory Content Body */}
-            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto p-4 sm:p-5">
+            <div className="min-h-[20rem] lg:max-h-[38rem] overflow-y-auto p-4 sm:p-5 smooth-scroll">
               {filteredInventory.length === 0 ? (
                 <div className="py-14 text-center">
                   <p className="font-display text-base font-bold text-white">
@@ -2334,7 +2356,7 @@ export function AccountDashboard({
                               return (
                                 <div
                                   key={`${it.kind}-${it.id}-${it.tier || ''}-${idx}`}
-                                  className="relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-colors hover:bg-[#141A20]"
+                                  className="cv-card relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#141A20] hover:-translate-y-0.5"
                                   style={{
                                     boxShadow: `inset 0 0 0 1px ${meta.border}`,
                                   }}
@@ -2407,7 +2429,7 @@ export function AccountDashboard({
                       return (
                         <div
                           key={`${it.kind}-${it.id}-${it.tier || ''}-${idx}`}
-                          className="relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-colors hover:bg-[#141A20]"
+                          className="cv-card relative flex flex-col justify-between rounded-2xl bg-[#101418] p-3 transition-all duration-150 hover:bg-[#141A20] hover:-translate-y-0.5"
                           style={{
                             boxShadow: `inset 0 0 0 1px ${meta.border}`,
                           }}
@@ -2566,6 +2588,8 @@ export function AccountDashboard({
             </div>
           </>
         )}
+          </motion.div>
+        </AnimatePresence>
       </section>
     </div>
   );

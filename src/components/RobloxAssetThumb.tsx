@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export type AaThumbKind = 'stage' | 'unit' | 'item' | 'currency';
 
@@ -47,6 +47,8 @@ export function RobloxAssetThumb({
 
   const [retryCount, setRetryCount] = useState(0);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     setRetryCount(0);
@@ -54,6 +56,13 @@ export function RobloxAssetThumb({
   }, [baseSrc]);
 
   const src = baseSrc ? (retryCount > 0 ? `${baseSrc}&_r=${retryCount}` : baseSrc) : '';
+
+  useEffect(() => {
+    if (!src) return;
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoadedSrc(src);
+    }
+  }, [src]);
 
   useEffect(() => {
     if (!src || failedSrc !== src || !cleanId || retryCount >= 2) return;
@@ -68,14 +77,23 @@ export function RobloxAssetThumb({
     return <>{fallback}</>;
   }
 
+  const isLoaded = loadedSrc === src;
+
   return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailedSrc(src)}
-      className={className}
-    />
+    <>
+      {!isLoaded && fallback}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setFailedSrc(src)}
+        className={`${className} transition-opacity duration-200 ease-out ${
+          isLoaded ? 'opacity-100' : 'opacity-0 absolute inset-0 pointer-events-none'
+        }`}
+      />
+    </>
   );
 }

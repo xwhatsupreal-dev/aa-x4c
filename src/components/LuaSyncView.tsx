@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   AlertCircle,
@@ -519,37 +520,45 @@ export function LuaSyncView({
           </button>
         </div>
 
-        {showChangelog && (
-          <div className="border-t border-white/[0.08] bg-[#080B0E] px-5 py-4 space-y-4">
-            {SCRIPT_CHANGELOG.map((rel, idx) => (
-              <div
-                key={rel.version}
-                className={idx > 0 ? 'pt-3.5 border-t border-white/[0.06]' : ''}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`font-mono text-xs font-bold ${
-                      idx === 0 ? 'text-[#10F5A0]' : 'text-zinc-200'
-                    }`}
-                  >
-                    v{rel.version}
-                  </span>
-                  {idx === 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#10F5A0]/15 text-[10px] font-semibold text-[#10F5A0]">
-                      ล่าสุด
+        <AnimatePresence initial={false}>
+          {showChangelog && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="border-t border-white/[0.08] bg-[#080B0E] px-5 py-4 space-y-4"
+            >
+              {SCRIPT_CHANGELOG.map((rel, idx) => (
+                <div
+                  key={rel.version}
+                  className={idx > 0 ? 'pt-3.5 border-t border-white/[0.06]' : ''}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`font-mono text-xs font-bold ${
+                        idx === 0 ? 'text-[#10F5A0]' : 'text-zinc-200'
+                      }`}
+                    >
+                      v{rel.version}
                     </span>
-                  )}
-                  <span className="text-xs text-zinc-500">{rel.updatedAt}</span>
+                    {idx === 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#10F5A0]/15 text-[10px] font-semibold text-[#10F5A0]">
+                        ล่าสุด
+                      </span>
+                    )}
+                    <span className="text-xs text-zinc-500">{rel.updatedAt}</span>
+                  </div>
+                  <ul className="mt-1.5 space-y-1 text-xs text-zinc-300 list-disc pl-4">
+                    {rel.highlights.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="mt-1.5 space-y-1 text-xs text-zinc-300 list-disc pl-4">
-                  {rel.highlights.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* Auto-Sync Status Bar + Per-Account Version & Heartbeat Check */}
@@ -757,36 +766,44 @@ export function LuaSyncView({
           )}
         </div>
 
-        {showFullCode && (
-          <div className="border-t border-white/[0.08]">
-            <div className="px-5 py-3 bg-[#0B0E11] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-zinc-400 truncate">
-                ส่งข้อมูลไปที่: <code className="font-mono text-zinc-200">{activeSyncEndpoint}</code>
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyScript}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  {copiedScript ? <Check size={13} className="text-[#10F5A0]" /> : <Copy size={13} />}
-                  <span>{copiedScript ? 'คัดลอกโค้ดเต็มแล้ว' : 'คัดลอกโค้ดเต็ม'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadLua}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
-                >
-                  <Download size={13} />
-                  <span>ดาวน์โหลด .lua</span>
-                </button>
+        <AnimatePresence initial={false}>
+          {showFullCode && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="border-t border-white/[0.08]"
+            >
+              <div className="px-5 py-3 bg-[#0B0E11] border-b border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-zinc-400 truncate">
+                  ส่งข้อมูลไปที่: <code className="font-mono text-zinc-200">{activeSyncEndpoint}</code>
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyScript}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {copiedScript ? <Check size={13} className="text-[#10F5A0]" /> : <Copy size={13} />}
+                    <span>{copiedScript ? 'คัดลอกโค้ดเต็มแล้ว' : 'คัดลอกโค้ดเต็ม'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadLua}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-[#12161B] border border-white/[0.10] text-zinc-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>ดาวน์โหลด .lua</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <pre className="p-5 overflow-x-auto max-h-[380px] text-xs leading-relaxed font-mono text-zinc-300 bg-[#050709]">
-              <code>{luaScript}</code>
-            </pre>
-          </div>
-        )}
+              <pre className="p-5 overflow-x-auto max-h-[380px] text-xs leading-relaxed font-mono text-zinc-300 bg-[#050709] smooth-scroll">
+                <code>{luaScript}</code>
+              </pre>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       {/* Collapsible Advanced Settings */}
@@ -809,8 +826,15 @@ export function LuaSyncView({
           )}
         </button>
 
-        {showAdvanced && (
-          <div className="border-t border-white/[0.08] p-5 space-y-6 bg-[#080B0E]">
+        <AnimatePresence initial={false}>
+          {showAdvanced && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="border-t border-white/[0.08] p-5 space-y-6 bg-[#080B0E]"
+            >
             {/* Sync Key */}
             <div className="space-y-2">
               <h3 className="text-xs font-semibold text-zinc-200">
@@ -1023,8 +1047,9 @@ export function LuaSyncView({
                 </code>
               </pre>
             </div>
-          </div>
-        )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     </div>
   );

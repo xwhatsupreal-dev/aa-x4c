@@ -10,6 +10,7 @@
   html {
     font-family: var(--font-sans);
     color-scheme: dark;
+    scroll-behavior: smooth;
   }
 
   body {
@@ -22,6 +23,7 @@
     background-repeat: no-repeat;
     color: #f4f4f5;
     letter-spacing: 0.005em;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .font-display {
@@ -31,6 +33,32 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
+}
+
+.cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 118px;
+}
+
+.smooth-scroll {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.smooth-scroll-x {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.smooth-scroll-x::-webkit-scrollbar {
+  display: none;
 }
 
 ::-webkit-scrollbar {
@@ -49,4 +77,12 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(16, 245, 160, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  .smooth-scroll,
+  .smooth-scroll-x {
+    scroll-behavior: auto;
+  }
 }
