@@ -84,21 +84,36 @@ function optNum(raw) {
 
 function sanitizeStage(raw, fallback) {
   if (!raw || typeof raw !== 'object') return fallback;
-  const inLobby = Boolean(raw.inLobby);
+  const rawName = optStr(raw.name, 80);
+  const rawId = optStr(raw.id, 64);
+  const rawWorld = optStr(raw.world, 64);
+  const wave = optNum(raw.wave);
+  const enemiesLeft = optStr(raw.enemiesLeft, 24);
+  const bossLeft = optStr(raw.bossLeft, 24);
+  const hasActiveStageData =
+    (wave !== undefined && wave > 0) ||
+    Boolean(enemiesLeft) ||
+    Boolean(bossLeft) ||
+    (Boolean(rawName) &&
+      rawName !== 'ล็อบบี้' &&
+      rawName.toLowerCase() !== 'lobby' &&
+      rawId?.toLowerCase() !== 'lobby' &&
+      rawWorld?.toLowerCase() !== 'lobby');
+  const inLobby = hasActiveStageData ? false : Boolean(raw.inLobby);
   return {
     inLobby,
-    name: optStr(raw.name, 80) || (inLobby ? 'ล็อบบี้' : 'Unknown Stage'),
-    id: optStr(raw.id, 64),
-    world: optStr(raw.world, 64),
+    name: rawName || (inLobby ? 'ล็อบบี้' : 'กำลังเล่นในด่าน'),
+    id: rawId,
+    world: rawWorld,
     map: optStr(raw.map, 64),
     gamemode: optStr(raw.gamemode, 48),
     difficulty: optStr(raw.difficulty, 48),
     locationName: optStr(raw.locationName, 64),
     boss: optStr(raw.boss, 64),
-    wave: optNum(raw.wave),
+    wave,
     isLastWave: Boolean(raw.isLastWave),
-    enemiesLeft: optStr(raw.enemiesLeft, 24),
-    bossLeft: optStr(raw.bossLeft, 24),
+    enemiesLeft,
+    bossLeft,
     mapImageId: cleanAssetId(raw.mapImageId),
   };
 }

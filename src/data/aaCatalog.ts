@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.5';
-export const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 08:30 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.6';
+export const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,13 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.6',
+    updatedAt: '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)',
+    highlights: [
+      'แก้บั๊กบางไอดีเข้าด่านไปแล้วแต่บนเว็บยังขึ้นว่า "อยู่ในล็อบบี้" — เช็คหลายสัญญาณในแมพ (_MAP_CONFIG.IsLobby, _wave_num, _is_last_wave, GameLevelInfo) ร่วมกับ GetLevelData, จำสถานะด่านล่าสุดไว้กันค่ารีเซ็ต, อัปเดตด่านสดก่อนส่งทุกครั้ง และซิงค์ขึ้นเว็บอัตโนมัติทันทีภายใน ~5 วิเมื่อเข้าด่าน',
+    ],
+  },
   {
     version: '2.9.5',
     updatedAt: '24 พ.ย. 2569 · 08:30 น. (เวลาไทย)',

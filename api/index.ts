@@ -238,8 +238,8 @@ interface SyncPayload {
 
 type Req = IncomingMessage & { body?: unknown };
 
-const SCRIPT_VERSION = '2.9.5';
-const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 08:30 น. (เวลาไทย)';
+const SCRIPT_VERSION = '2.9.6';
+const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)';
 
 const RARITY_ORDER: Rarity[] = [
   'Secret',
@@ -474,21 +474,36 @@ function optNum(raw: unknown): number | undefined {
 function sanitizeStage(raw: unknown, fallback?: StageInfo): StageInfo | undefined {
   if (!raw || typeof raw !== 'object') return fallback;
   const s = raw as Record<string, unknown>;
-  const inLobby = Boolean(s.inLobby);
+  const rawName = optStr(s.name, 80);
+  const rawId = optStr(s.id, 64);
+  const rawWorld = optStr(s.world, 64);
+  const wave = optNum(s.wave);
+  const enemiesLeft = optStr(s.enemiesLeft, 24);
+  const bossLeft = optStr(s.bossLeft, 24);
+  const hasActiveStageData =
+    (wave !== undefined && wave > 0) ||
+    Boolean(enemiesLeft) ||
+    Boolean(bossLeft) ||
+    (Boolean(rawName) &&
+      rawName !== 'ล็อบบี้' &&
+      rawName!.toLowerCase() !== 'lobby' &&
+      rawId?.toLowerCase() !== 'lobby' &&
+      rawWorld?.toLowerCase() !== 'lobby');
+  const inLobby = hasActiveStageData ? false : Boolean(s.inLobby);
   return {
     inLobby,
-    name: optStr(s.name, 80) || (inLobby ? 'ล็อบบี้' : 'Unknown Stage'),
-    id: optStr(s.id, 64),
-    world: optStr(s.world, 64),
+    name: rawName || (inLobby ? 'ล็อบบี้' : 'กำลังเล่นในด่าน'),
+    id: rawId,
+    world: rawWorld,
     map: optStr(s.map, 64),
     gamemode: optStr(s.gamemode, 48),
     difficulty: optStr(s.difficulty, 48),
     locationName: optStr(s.locationName, 64),
     boss: optStr(s.boss, 64),
-    wave: optNum(s.wave),
+    wave,
     isLastWave: Boolean(s.isLastWave),
-    enemiesLeft: optStr(s.enemiesLeft, 24),
-    bossLeft: optStr(s.bossLeft, 24),
+    enemiesLeft,
+    bossLeft,
     mapImageId: cleanAssetId(s.mapImageId),
   };
 }
@@ -2382,6 +2397,10 @@ local Hub = {
 	Portraits = {},
 	PicMode = nil,
 	Stage = { inLobby = true, name = "ล็อบบี้", wave = 0 },
+	LastValidStage = nil,
+	LastSyncedStageSig = nil,
+	LastStageSyncTry = 0,
+	LastLocationAt = 0,
 	CurrentStats = {},
 	LastFinish = nil,
 	LastFinishAt = 0,
@@ -3612,14 +3631,87 @@ function Hub.ReadBag()
 	return out, uTotal, nKinds, ownedUnitsCount
 end
 
+local function stageSig(st)
+	if type(st) ~= "table" then return "true|ล็อบบี้|" end
+	return tostring(st.inLobby == true) .. "|" .. tostring(st.name or "") .. "|" .. tostring(st.difficulty or "")
+end
+
+local function readMapConfigFallback(mc)
+	if not mc then return nil end
+	local info = {}
+	for _, attrName in ipairs({ "Name", "StageName", "LevelName", "Map", "World", "Gamemode", "Difficulty", "Id" }) do
+		local ok, val = pcall(function() return mc:GetAttribute(attrName) end)
+		if ok and val ~= nil and tostring(val) ~= "" then
+			info[attrName:lower()] = tostring(val)
+		end
+	end
+	for _, ch in ipairs(mc:GetChildren()) do
+		if ch:IsA("StringValue") and ch.Value ~= "" then
+			info[ch.Name:lower()] = ch.Value
+		end
+	end
+	local name = info.stagename or info.levelname or info.name or info.map or info.world or info.id
+	if not name then return nil end
+	return {
+		name = name,
+		id = info.id,
+		world = info.world,
+		map = info.map,
+		_gamemode = info.gamemode,
+		_difficulty = info.difficulty,
+	}
+end
+
+local function readGameLevelInfoMeta(gi)
+	if not gi then return nil end
+	local name, map, world, difficulty, gamemode = nil, nil, nil, nil, nil
+	local function scanLabels(root)
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Visible and d.Text and d.Text ~= "" then
+				local dn = d.Name:lower()
+				local tx = tostring(d.Text):gsub("^%s+", ""):gsub("%s+$", "")
+				if tx ~= "" and not tx:match("^%d+$") and tx:lower() ~= "lobby" and tx ~= "ล็อบบี้" then
+					if (dn:find("stage") or dn:find("level") or dn:find("title") or dn == "name") and not name then
+						name = tx
+					elseif dn:find("map") and not map then
+						map = tx
+					elseif dn:find("world") and not world then
+						world = tx
+					elseif dn:find("diff") and not difficulty then
+						difficulty = tx
+					elseif dn:find("mode") and not gamemode then
+						gamemode = tx
+					end
+				end
+			end
+		end
+	end
+	pcall(scanLabels, gi)
+	if not name and not map and not world then return nil end
+	return {
+		name = name or map or world,
+		map = map,
+		world = world,
+		_difficulty = difficulty,
+		_gamemode = gamemode,
+	}
+end
+
 local lastStageSignature = nil
 function Hub.UpdateLocation()
-	local isLobby = false
+	local isLobbyFlag = nil
 	local raw = nil
 	local mc = workspace:FindFirstChild("_MAP_CONFIG")
 	if mc then
 		local isL = mc:FindFirstChild("IsLobby")
-		if isL and isL:IsA("BoolValue") then isLobby = isL.Value == true end
+		if isL and isL:IsA("BoolValue") then
+			isLobbyFlag = (isL.Value == true)
+		else
+			local okAttr, attrVal = pcall(function() return mc:GetAttribute("IsLobby") end)
+			if okAttr and type(attrVal) == "boolean" then
+				isLobbyFlag = attrVal
+			end
+		end
 		local gld = mc:FindFirstChild("GetLevelData")
 		if gld and gld:IsA("RemoteFunction") then
 			local ok, d = pcall(function() return gld:InvokeServer() end)
@@ -3628,9 +3720,11 @@ function Hub.UpdateLocation()
 	end
 	local wave = 0
 	local wv = workspace:FindFirstChild("_wave_num")
+	local hasWaveObj = (wv ~= nil)
 	if wv and wv:IsA("ValueBase") then wave = tonumber(wv.Value) or 0 end
 	local isLast = false
 	local il = workspace:FindFirstChild("_is_last_wave")
+	local hasLastWaveObj = (il ~= nil)
 	if il and il:IsA("ValueBase") then isLast = il.Value == true end
 
 	local enemiesLeft, bossLeft = nil, nil
@@ -3640,8 +3734,27 @@ function Hub.UpdateLocation()
 		bossLeft = txt(gi, "List_rg.inner.scroll.EnemiesLeft.List.boss.remaining")
 	end
 
+	local rawIsLobby = false
+	if type(raw) == "table" then
+		local rn = tostring(raw.name or ""):lower()
+		local ri = tostring(raw.id or ""):lower()
+		local rw = tostring(raw.world or ""):lower()
+		if raw.is_lobby == true or raw.in_lobby == true or ri == "lobby" or rn == "lobby" or rn == "ล็อบบี้" or (rw == "lobby" and rn == "") then
+			rawIsLobby = true
+		end
+	end
+
+	local inStage = false
+	if isLobbyFlag == true then
+		inStage = false
+	elseif type(raw) == "table" and not rawIsLobby then
+		inStage = true
+	elseif isLobbyFlag == false or hasWaveObj or hasLastWaveObj or wave > 0 or enemiesLeft ~= nil or bossLeft ~= nil then
+		inStage = true
+	end
+
 	local st
-	if isLobby or not raw then
+	if not inStage then
 		local mImg = mapImage(nil, nil, nil, nil, true)
 		st = {
 			inLobby = true,
@@ -3654,11 +3767,11 @@ function Hub.UpdateLocation()
 			mapImg = mImg,
 			mapImageId = extractAssetId(mImg),
 		}
-	else
+	elseif type(raw) == "table" and not rawIsLobby then
 		local mImg = mapImage(raw.map, raw.world, raw.name, raw.id, false)
 		st = {
 			inLobby = false,
-			name = tostring(raw.name or raw.id or "Unknown Stage"),
+			name = tostring(raw.name or raw.id or "กำลังเล่นในด่าน"),
 			id = raw.id and tostring(raw.id) or nil,
 			world = raw.world and tostring(raw.world) or nil,
 			map = raw.map and tostring(raw.map) or nil,
@@ -3673,8 +3786,47 @@ function Hub.UpdateLocation()
 			mapImg = mImg,
 			mapImageId = extractAssetId(mImg),
 		}
+		Hub.LastValidStage = st
+	elseif Hub.LastValidStage and not Hub.LastValidStage.inLobby then
+		local prev = Hub.LastValidStage
+		st = {
+			inLobby = false,
+			name = prev.name,
+			id = prev.id,
+			world = prev.world,
+			map = prev.map,
+			gamemode = prev.gamemode,
+			difficulty = prev.difficulty,
+			locationName = prev.locationName,
+			boss = prev.boss,
+			wave = wave,
+			isLastWave = isLast,
+			enemiesLeft = enemiesLeft,
+			bossLeft = bossLeft,
+			mapImg = prev.mapImg,
+			mapImageId = prev.mapImageId,
+		}
+	else
+		local fb = readMapConfigFallback(mc) or readGameLevelInfoMeta(gi) or {}
+		local mImg = mapImage(fb.map, fb.world, fb.name, fb.id, false)
+		st = {
+			inLobby = false,
+			name = tostring(fb.name or "กำลังเล่นในด่าน"),
+			id = fb.id and tostring(fb.id) or nil,
+			world = fb.world and tostring(fb.world) or nil,
+			map = fb.map and tostring(fb.map) or nil,
+			gamemode = fb._gamemode and tostring(fb._gamemode) or nil,
+			difficulty = fb._difficulty and tostring(fb._difficulty) or nil,
+			wave = wave,
+			isLastWave = isLast,
+			enemiesLeft = enemiesLeft,
+			bossLeft = bossLeft,
+			mapImg = mImg,
+			mapImageId = extractAssetId(mImg),
+		}
 	end
 	Hub.Stage = st
+	Hub.LastLocationAt = os.clock()
 
 	-- อัปโหลดรูปด่านจริงจากเกมขึ้นเว็บอัตโนมัติ (อัปครั้งเดียวต่อ 1 Asset ID)
 	if st.mapImg and st.mapImageId and not Hub.UploadedAssets[st.mapImageId] and not Hub.UploadTried[st.mapImageId] then
@@ -3698,7 +3850,7 @@ function Hub.UpdateLocation()
 	end
 
 	-- เมื่อเปลี่ยนด่านให้ล้างบัฟเฟอร์ของด่านเก่า (ไม่ยิง sync แทรก รอตามรอบเวลา AUTO_SYNC_SEC หรือเมื่อจบด่าน)
-	local sig = tostring(st.inLobby) .. "|" .. tostring(st.name) .. "|" .. tostring(st.difficulty or "")
+	local sig = stageSig(st)
 	if lastStageSignature ~= nil and sig ~= lastStageSignature then
 		if not st.inLobby then
 			Hub.PendingDrops = {}
@@ -3714,6 +3866,14 @@ end
 -- 3) PAYLOAD BUILDER + WEB SYNC (HTTP + CLIPBOARD + FILE)
 ------------------------------------------------------------------
 local function buildPayloadJson()
+	if not Hub.Stage or Hub.Stage.inLobby or (os.clock() - (Hub.LastLocationAt or 0)) > 2 then
+		pcall(Hub.UpdateLocation)
+	else
+		local wvNow = workspace:FindFirstChild("_wave_num")
+		if wvNow and wvNow:IsA("ValueBase") then
+			Hub.Stage.wave = tonumber(wvNow.Value) or Hub.Stage.wave or 0
+		end
+	end
 	pcall(Hub.SnapStats)
 	pcall(Hub.ReadTeam)
 	local bagList, uTotal, nKinds, ownedUnitsCount = {}, 0, 0, 0
@@ -3893,7 +4053,7 @@ local function buildPayloadJson()
 		syncIntervalSec = AUTO_SYNC_SEC,
 	}
 
-	return HttpService:JSONEncode(payload), #teamOut, #invOut
+	return HttpService:JSONEncode(payload), #teamOut, #invOut, stageSig(st)
 end
 
 function Hub.CopyForWeb()
@@ -3945,7 +4105,7 @@ function Hub.SyncToWeb(force, reason)
 	Hub.LastSync = os.clock()
 	local queueSeqAtBuild = Hub.PendingQueueSeq
 
-	local buildOk, prebuiltJson = pcall(buildPayloadJson)
+	local buildOk, prebuiltJson, _tc, _ic, stageSigAtBuild = pcall(buildPayloadJson)
 	if not buildOk then
 		if not isUrgent then Hub.SyncInFlight = false end
 		Hub.SyncStatus = "Err: " .. tostring(prebuiltJson):gsub("[%c]+", " "):sub(1, 44)
@@ -4002,6 +4162,9 @@ function Hub.SyncToWeb(force, reason)
 			Hub.FailStreak = 0
 			Hub.FailNotified = false
 			Hub.SyncCount = Hub.SyncCount + 1
+			if stageSigAtBuild then
+				Hub.LastSyncedStageSig = stageSigAtBuild
+			end
 			if Hub.PendingQueueSeq == queueSeqAtBuild then
 				Hub.UnsentRewards = false
 				clearPendingRunsQueue()
@@ -5196,6 +5359,21 @@ task.spawn(function()
 	end
 	if Hub.Running and not Hub.Disconnected then
 		pcall(Hub.UpdateLocation)
+		if not Hub.Stage or Hub.Stage.inLobby then
+			local stageWait = 0
+			while Hub.Running and not Hub.Disconnected and stageWait < 3.5 do
+				local mcWait = workspace:FindFirstChild("_MAP_CONFIG")
+				local isLWait = mcWait and mcWait:FindFirstChild("IsLobby")
+				local inStageHint = (isLWait and isLWait:IsA("BoolValue") and isLWait.Value == false)
+					or (workspace:FindFirstChild("_wave_num") ~= nil)
+					or (workspace:FindFirstChild("_is_last_wave") ~= nil)
+				if not inStageHint and not mcWait then break end
+				task.wait(0.5)
+				stageWait = stageWait + 0.5
+				pcall(Hub.UpdateLocation)
+				if Hub.Stage and not Hub.Stage.inLobby then break end
+			end
+		end
 		pcall(Hub.Render)
 		Hub.SyncToWeb(true, restoredCount > 0 and "pending_flush" or "startup")
 	end
@@ -5208,6 +5386,9 @@ task.spawn(function()
 		if not Hub.Disconnected and not Hub.HttpBlocked then
 			if Hub.UnsentRewards then
 				pcall(Hub.SyncToWeb, true, "pending_flush")
+			elseif Hub.Stage and not Hub.Stage.inLobby and Hub.LastSyncedStageSig ~= stageSig(Hub.Stage) and (os.clock() - (Hub.LastStageSyncTry or 0)) >= 8 then
+				Hub.LastStageSyncTry = os.clock()
+				pcall(Hub.SyncToWeb, true, "stage_update")
 			elseif (os.clock() - Hub.LastSync) >= AUTO_SYNC_SEC then
 				pcall(Hub.SyncToWeb, true, "heartbeat")
 			end
