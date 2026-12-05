@@ -1292,22 +1292,111 @@ async function readBodyText(req: Req, maxBytes = 1_500_000): Promise<string> {
 }
 
 // 1) Supabase PostgreSQL REST API (Recommended: Unlimited requests on Free tier)
-function getSupabaseConfig(): { url: string; key: string } | null {
-  const isValidHttpUrl = (val: string) => /^https?:\/\/[a-zA-Z0-9.-]+/.test(val);
-  const directUrl = (
-    process.env.SUPABASE_URL ||
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    ''
-  )
-    .trim()
-    .replace(/\/+$/, '');
+function normalizeSupabaseUrl(raw: string): string | null {
+  const cleaned = raw.trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
+  if (!cleaned) return null;
+  const dashboardMatch = cleaned.match(
+    /^https?:\/\/(?:app\.)?supabase\.com\/dashboard\/project\/([a-z0-9]{10,40})(?:\/|$)/i
+  );
+  if (dashboardMatch) {
+    return `https://${dashboardMatch[1]}.supabase.co`;
+  }
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (
+      parsed.hostname.endsWith('.supabase.co') ||
+      parsed.hostname.endsWith('.supabase.in')
+    ) {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+    const trimmedPath = parsed.pathname.replace(/\/rest\/v1\/?.*$/i, '').replace(/\/+$/, '');
+    return `${parsed.protocol}//${parsed.host}${trimmedPath}`;
+  } catch {
+    return null;
+  }
+}
+
+function getSupabaseHeaders(
+  key: string,
+  extra?: Record<string, string>
+): Record<string, string> {
+  const cleanKey = key.trim().replace(/^['"]|['"]$/g, '');
+  const headers: Record<string, string> = {
+    apikey: cleanKey,
+    ...(extra || {}),
+  };
+  if (!cleanKey.startsWith('sb_secret_') && !cleanKey.startsWith('sb_publishable_')) {
+    headers.Authorization = `Bearer ${cleanKey}`;
+  }
+  return headers;
+}
+
+function parseSupabaseError(
+  resStatus: number,
+  bodyText: string
+): {
+  kind: 'missing_table' | 'unauthorized' | 'invalid_url' | 'error';
+  code: string;
+  detail: string;
+} {
+  let code = '';
+  let message = '';
+  try {
+    const parsed = JSON.parse(bodyText) as { code?: string; message?: string };
+    if (typeof parsed?.code === 'string') code = parsed.code;
+    if (typeof parsed?.message === 'string') message = parsed.message;
+  } catch {
+    // non-JSON response (e.g. HTML 404 from wrong SUPABASE_URL)
+  }
+
+  const combined = `${code} ${message} ${bodyText}`;
+  const isPostgrestMissingTable =
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    /PGRST205|42P01|Could not find the table|relation .* does not exist/i.test(combined);
+
+  if (isPostgrestMissingTable) {
+    return {
+      kind: 'missing_table',
+      code: code || 'PGRST205',
+      detail: `Supabase missing table aa_vault_store (${code || '404'})`,
+    };
+  }
+  if (resStatus === 401 || resStatus === 403) {
+    return {
+      kind: 'unauthorized',
+      code: code || `HTTP_${resStatus}`,
+      detail: `Supabase auth error (${code || resStatus})`,
+    };
+  }
+  if (resStatus === 404) {
+    return {
+      kind: 'invalid_url',
+      code: code || 'HTTP_404',
+      detail: 'Supabase endpoint 404 — check SUPABASE_URL',
+    };
+  }
+  return {
+    kind: 'error',
+    code: code || `HTTP_${resStatus}`,
+    detail: `Supabase error (${code || resStatus})`,
+  };
+}
+
+function getSupabaseConfig(): { url: string; key: string; host: string } | null {
+  const directUrl = normalizeSupabaseUrl(
+    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+  );
   const directKey = (
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.SUPABASE_SECRET_KEY ||
     ''
-  ).trim();
-  if (directUrl && directKey && isValidHttpUrl(directUrl)) {
-    return { url: directUrl, key: directKey };
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
+  if (directUrl && directKey) {
+    return { url: directUrl, key: directKey, host: new URL(directUrl).host };
   }
 
   // Also support prefixed Marketplace env vars (e.g. STORAGE_SUPABASE_URL / *_SUPABASE_URL)
@@ -1319,9 +1408,11 @@ function getSupabaseConfig(): { url: string; key: string } | null {
         process.env[`${prefix}_SUPABASE_SERVICE_ROLE_KEY`] ||
         process.env[`${prefix}_SUPABASE_SECRET_KEY`] ||
         ''
-      ).trim();
-      const url = value.trim().replace(/\/+$/, '');
-      if (url && token && isValidHttpUrl(url)) return { url, key: token };
+      )
+        .trim()
+        .replace(/^['"]|['"]$/g, '');
+      const url = normalizeSupabaseUrl(value);
+      if (url && token) return { url, key: token, host: new URL(url).host };
     }
   }
 
@@ -1382,30 +1473,34 @@ function detectProvider(): { name: string; persistent: boolean } {
   return { name: 'vercel-builtin', persistent: false };
 }
 
-async function checkSupabaseTableHealth(): Promise<{ ready: boolean; error?: string }> {
+async function checkSupabaseTableHealth(): Promise<{
+  ready: boolean;
+  host?: string;
+  error?: string;
+  detail?: string;
+}> {
   const sb = getSupabaseConfig();
   if (!sb) return { ready: false, error: 'not_configured' };
   try {
     const res = await fetch(`${sb.url}/rest/v1/aa_vault_store?select=key&limit=1`, {
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
-        Accept: 'application/json',
-      },
+      headers: getSupabaseHeaders(sb.key, { Accept: 'application/json' }),
     });
-    if (res.ok) return { ready: true };
+    if (res.ok) return { ready: true, host: sb.host };
     const text = await res.text().catch(() => '');
-    const missingTable =
-      res.status === 404 ||
-      text.includes('42P01') ||
-      text.includes('PGRST205') ||
-      text.includes('does not exist');
+    const parsed = parseSupabaseError(res.status, text);
     return {
       ready: false,
-      error: missingTable ? 'missing_table' : `http_${res.status}`,
+      host: sb.host,
+      error: parsed.kind,
+      detail: parsed.detail,
     };
   } catch {
-    return { ready: false, error: 'unreachable' };
+    return {
+      ready: false,
+      host: sb.host,
+      error: 'unreachable',
+      detail: 'Supabase unreachable',
+    };
   }
 }
 
@@ -1414,24 +1509,12 @@ async function storeGet<T>(key: string): Promise<T | null> {
   if (sb) {
     const endpoint = `${sb.url}/rest/v1/aa_vault_store?key=eq.${encodeURIComponent(key)}&select=value&limit=1`;
     const res = await fetch(endpoint, {
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
-        Accept: 'application/json',
-      },
+      headers: getSupabaseHeaders(sb.key, { Accept: 'application/json' }),
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      const missingTable =
-        res.status === 404 ||
-        errText.includes('42P01') ||
-        errText.includes('PGRST205') ||
-        errText.includes('does not exist');
-      throw new Error(
-        missingTable
-          ? 'Supabase missing table aa_vault_store'
-          : `Supabase GET failed: ${res.status}`
-      );
+      const parsed = parseSupabaseError(res.status, errText);
+      throw new Error(parsed.detail);
     }
     const rows = (await res.json()) as Array<{ value?: T }>;
     return rows?.[0]?.value ?? null;
@@ -1498,11 +1581,7 @@ async function checkAssetsExist(ids: string[]): Promise<string[]> {
         const keyFilter = uncached.map((id) => `"asset:${id}"`).join(',');
         const endpoint = `${sb.url}/rest/v1/aa_vault_store?key=in.(${encodeURIComponent(keyFilter)})&select=key`;
         const res = await fetch(endpoint, {
-          headers: {
-            apikey: sb.key,
-            Authorization: `Bearer ${sb.key}`,
-            Accept: 'application/json',
-          },
+          headers: getSupabaseHeaders(sb.key, { Accept: 'application/json' }),
         });
         if (res.ok) {
           const rows = (await res.json()) as Array<{ key?: string }>;
@@ -1560,12 +1639,10 @@ async function storePut(key: string, value: unknown): Promise<void> {
     const endpoint = `${sb.url}/rest/v1/aa_vault_store?on_conflict=key`;
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
+      headers: getSupabaseHeaders(sb.key, {
         'Content-Type': 'application/json',
         Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
+      }),
       body: JSON.stringify({
         key,
         value,
@@ -1574,16 +1651,8 @@ async function storePut(key: string, value: unknown): Promise<void> {
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      const missingTable =
-        res.status === 404 ||
-        errText.includes('42P01') ||
-        errText.includes('PGRST205') ||
-        errText.includes('does not exist');
-      throw new Error(
-        missingTable
-          ? 'Supabase missing table aa_vault_store'
-          : `Supabase PUT failed: ${res.status}`
-      );
+      const parsed = parseSupabaseError(res.status, errText);
+      throw new Error(parsed.detail);
     }
     return;
   }
@@ -5741,7 +5810,9 @@ export default async function handler(req: Req, res: ServerResponse) {
         kvBound: provider.persistent,
         supabaseConfigured: Boolean(getSupabaseConfig()),
         supabaseTableReady: supabaseHealth ? supabaseHealth.ready : undefined,
+        supabaseHost: supabaseHealth?.host,
         supabaseStatus: supabaseHealth?.error,
+        supabaseDetail: supabaseHealth?.detail,
         redisConfigured: Boolean(getRedisConfig()),
         legacyWorkerEnvPresent: Boolean(workerProxyBase),
         latestScriptVersion: SCRIPT_VERSION,

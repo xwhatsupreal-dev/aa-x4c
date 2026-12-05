@@ -92,6 +92,8 @@ export default function App() {
   const [liveConnected, setLiveConnected] = useState(false);
   const [backendProvider, setBackendProvider] = useState<string>('');
   const [supabaseTableReady, setSupabaseTableReady] = useState<boolean>(true);
+  const [supabaseHost, setSupabaseHost] = useState<string>('');
+  const [supabaseStatus, setSupabaseStatus] = useState<string>('');
   const [isServerlessBackend, setIsServerlessBackend] = useState<boolean>(false);
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
@@ -266,8 +268,21 @@ export default function App() {
               const detailStr = typeof data.detail === 'string' ? data.detail : '';
               if (detailStr.includes('missing table aa_vault_store')) {
                 setSupabaseTableReady(false);
+                setSupabaseStatus('missing_table');
                 setLoadError(
-                  'เชื่อม Supabase แล้ว แต่ยังไม่ได้สร้างตาราง aa_vault_store ใน Supabase SQL Editor'
+                  'เชื่อม Supabase แล้ว แต่ยังไม่พบตาราง aa_vault_store ในโปรเจกต์ที่เชื่อมต่อ'
+                );
+              } else if (detailStr.includes('auth error')) {
+                setSupabaseTableReady(false);
+                setSupabaseStatus('unauthorized');
+                setLoadError(
+                  'คีย์ Supabase ไม่ถูกต้อง (ต้องใช้ service_role หรือ sb_secret key ใน Vercel)'
+                );
+              } else if (detailStr.includes('endpoint 404')) {
+                setSupabaseTableReady(false);
+                setSupabaseStatus('invalid_url');
+                setLoadError(
+                  'SUPABASE_URL ใน Vercel ไม่ถูกต้อง (ควรเป็น https://xxxx.supabase.co)'
                 );
               } else {
                 setLoadError(
@@ -280,6 +295,8 @@ export default function App() {
             return;
           }
           setLiveConnected(true);
+          setSupabaseTableReady(true);
+          setSupabaseStatus('');
           if (typeof data.provider === 'string') {
             setBackendProvider(data.provider);
           }
@@ -320,6 +337,40 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareId, syncKey, activeApiBase]);
 
+  const recheckHealth = useCallback(async () => {
+    if (shareId) return null;
+    if (cloudflareUrl) {
+      setIsServerlessBackend(true);
+      setBackendProvider('cloudflare-worker');
+      return null;
+    }
+    try {
+      const r = await fetch(`/api/health?t=${Date.now()}`, { cache: 'no-store' });
+      const d = await r.json();
+      const serverless = Boolean(d?.serverless || d?.provider === 'cloudflare-worker');
+      setIsServerlessBackend(serverless);
+      setBackendProvider(typeof d?.provider === 'string' ? d.provider : 'express');
+      if (typeof d?.supabaseTableReady === 'boolean') {
+        setSupabaseTableReady(d.supabaseTableReady);
+      }
+      setSupabaseHost(typeof d?.supabaseHost === 'string' ? d.supabaseHost : '');
+      setSupabaseStatus(typeof d?.supabaseStatus === 'string' ? d.supabaseStatus : '');
+      if (d?.supabaseTableReady === true) {
+        fetchAccounts(false);
+      }
+      return d as {
+        provider?: string;
+        supabaseTableReady?: boolean;
+        supabaseHost?: string;
+        supabaseStatus?: string;
+        supabaseDetail?: string;
+      };
+    } catch {
+      setIsServerlessBackend(true);
+      return null;
+    }
+  }, [shareId, cloudflareUrl, fetchAccounts]);
+
   // Auto-detect backend capabilities (/api/health)
   useEffect(() => {
     if (shareId) return;
@@ -329,7 +380,7 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    fetch('/api/health')
+    fetch('/api/health', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;
@@ -339,6 +390,8 @@ export default function App() {
         if (typeof d?.supabaseTableReady === 'boolean') {
           setSupabaseTableReady(d.supabaseTableReady);
         }
+        setSupabaseHost(typeof d?.supabaseHost === 'string' ? d.supabaseHost : '');
+        setSupabaseStatus(typeof d?.supabaseStatus === 'string' ? d.supabaseStatus : '');
       })
       .catch(() => {
         if (!cancelled) setIsServerlessBackend(true);
@@ -1002,12 +1055,15 @@ export default function App() {
                 cloudflareUrl={cloudflareUrl}
                 backendProvider={backendProvider}
                 supabaseTableReady={supabaseTableReady}
+                supabaseHost={supabaseHost}
+                supabaseStatus={supabaseStatus}
                 accounts={accounts}
                 nowTs={nowTs}
                 liveConnected={liveConnected}
                 onChangeSyncKey={handleChangeSyncKey}
                 onConnectCloudflare={handleConnectCloudflare}
                 onDisconnectCloudflare={handleDisconnectCloudflare}
+                onRecheckHealth={recheckHealth}
                 onOpenAccount={(accountId) => {
                   setSelectedAccountId(accountId);
                   setActiveTab('drops');

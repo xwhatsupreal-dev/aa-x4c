@@ -38,6 +38,8 @@ interface LuaSyncViewProps {
   cloudflareUrl: string;
   backendProvider: string;
   supabaseTableReady?: boolean;
+  supabaseHost?: string;
+  supabaseStatus?: string;
   accounts: AccountSnapshot[];
   nowTs: number;
   liveConnected: boolean;
@@ -46,6 +48,13 @@ interface LuaSyncViewProps {
     url: string
   ) => Promise<{ ok: boolean; kvBound?: boolean; message: string }>;
   onDisconnectCloudflare: () => void;
+  onRecheckHealth?: () => Promise<{
+    provider?: string;
+    supabaseTableReady?: boolean;
+    supabaseHost?: string;
+    supabaseStatus?: string;
+    supabaseDetail?: string;
+  } | null>;
   onOpenAccount: (accountId: string) => void;
   onSubmitScriptPacket: (
     rawText: string
@@ -67,12 +76,15 @@ export function LuaSyncView({
   cloudflareUrl,
   backendProvider,
   supabaseTableReady = true,
+  supabaseHost = '',
+  supabaseStatus = '',
   accounts,
   nowTs,
   liveConnected,
   onChangeSyncKey,
   onConnectCloudflare,
   onDisconnectCloudflare,
+  onRecheckHealth,
   onOpenAccount,
   onSubmitScriptPacket,
 }: LuaSyncViewProps) {
@@ -90,6 +102,7 @@ export function LuaSyncView({
   const [copiedRawUrl, setCopiedRawUrl] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
+  const [checkingSupabase, setCheckingSupabase] = useState(false);
   const [showFullCode, setShowFullCode] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
   const [diagRunning, setDiagRunning] = useState(false);
@@ -349,9 +362,16 @@ export function LuaSyncView({
           text: 'ลิงก์นี้เป็นหน้า Preview ของ AI Studio (ติดล็อกบัญชี Google) — Roblox จะดึง/ส่งข้อมูลตรงไม่ได้ ต้องเปิดเว็บจากลิงก์ Vercel จริงของคุณ หรือใช้ปุ่ม "คัดลอกข้อมูลเข้าเว็บ" ในเกมแล้ววางที่นี่',
         });
       } else if (hData.provider === 'supabase' && hData.supabaseTableReady === false) {
+        const hostNote = hData.supabaseHost ? ` (โปรเจกต์: ${hData.supabaseHost})` : '';
+        const statusMsg =
+          hData.supabaseStatus === 'invalid_url'
+            ? `SUPABASE_URL ใน Vercel ไม่ถูกต้อง${hostNote} — ต้องเป็น https://xxxx.supabase.co เท่านั้น (ห้ามต่อท้าย /rest/v1 หรือใช้ลิงก์หน้า Dashboard)`
+            : hData.supabaseStatus === 'unauthorized'
+              ? `คีย์ SUPABASE_SERVICE_ROLE_KEY ใน Vercel ไม่ถูกต้อง${hostNote} — ต้องใช้ service_role หรือ sb_secret key`
+              : `ยังไม่พบตาราง aa_vault_store ในโปรเจกต์ที่เชื่อมต่อ${hostNote} — เช็คว่า SUPABASE_URL บน Vercel ตรงกับโปรเจกต์ที่สร้างตารางหรือไม่ แล้วกด Run SQL และเช็คอีกครั้ง`;
         setDiagResult({
           type: 'warn',
-          text: 'เชื่อม Supabase สำเร็จแล้ว แต่ยังไม่ได้สร้างตาราง aa_vault_store — เปิด Supabase > SQL Editor แล้ววางโค้ด SQL ด้านบนกด Run 1 ครั้งครับ',
+          text: statusMsg,
         });
       } else if (hData.provider === 'vercel-builtin' && !hData.persistent) {
         setDiagResult({
@@ -422,29 +442,66 @@ export function LuaSyncView({
         </section>
       )}
 
-      {/* Warning when Supabase is connected but aa_vault_store table has not been created yet */}
+      {/* Warning when Supabase is connected but aa_vault_store table is missing / URL mismatch */}
       {!cloudflareUrl && backendProvider === 'supabase' && !supabaseTableReady && (
         <section className="rounded-3xl bg-amber-500/[0.08] border border-amber-400/35 p-4 sm:p-5 space-y-3">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <AlertCircle size={18} className="text-amber-300 shrink-0 mt-0.5" />
               <div className="space-y-1 text-xs leading-relaxed">
                 <p className="font-bold text-amber-200">
-                  เชื่อม Supabase แล้ว! เหลือขั้นตอนสุดท้าย: สร้างตาราง aa_vault_store ใน Supabase 1 ครั้ง
+                  {supabaseStatus === 'invalid_url'
+                    ? 'ค่า SUPABASE_URL ใน Vercel ยังไม่ถูกต้อง'
+                    : supabaseStatus === 'unauthorized'
+                      ? 'คีย์ Supabase ใน Vercel ไม่ถูกต้อง (ต้องใช้ service_role / sb_secret)'
+                      : 'เชื่อม Supabase แล้ว! เหลือขั้นตอนสุดท้าย: สร้างตาราง aa_vault_store ใน Supabase 1 ครั้ง'}
                 </p>
+                {supabaseHost && (
+                  <p className="text-amber-100/90 font-mono text-[11px]">
+                    โปรเจกต์ที่ Vercel เชื่อมอยู่: <strong className="text-white">{supabaseHost}</strong>
+                  </p>
+                )}
                 <p className="text-amber-100/80">
-                  ไปที่ <strong className="text-white">Supabase Dashboard &gt; SQL Editor &gt; New query</strong> แล้ววางคำสั่งด้านล่างกด <strong className="text-white">Run</strong> จากนั้นรีเฟรชหน้านี้ได้เลยครับ
+                  {supabaseStatus === 'invalid_url' ? (
+                    <>
+                      ตรวจสอบค่า <code className="font-mono text-amber-200">SUPABASE_URL</code> ใน Vercel &gt; Environment Variables ให้เป็น <strong className="text-white">https://xxxx.supabase.co</strong> (ไม่ใส่ /rest/v1 ต่อท้าย) แล้วกด Redeploy
+                    </>
+                  ) : (
+                    <>
+                      หากสร้างตารางแล้วแต่ยังขึ้นข้อความนี้อยู่ แปลว่าโปรเจกต์ใน <code className="font-mono text-amber-200">SUPABASE_URL</code> ของ Vercel อาจเป็นคนละโปรเจกต์กับที่สร้างตารางไว้ หรือต้องกด <strong className="text-white">Redeploy</strong> หลังอัปเดตตัวแปรใน Vercel ครับ
+                    </>
+                  )}
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleCopySql}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-xs font-semibold text-amber-200 hover:bg-amber-400/25 shrink-0 cursor-pointer"
-            >
-              {copiedSql ? <Check size={13} /> : <Copy size={13} />}
-              <span>{copiedSql ? 'คัดลอก SQL แล้ว' : 'คัดลอก SQL'}</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {onRecheckHealth && (
+                <button
+                  type="button"
+                  disabled={checkingSupabase}
+                  onClick={async () => {
+                    setCheckingSupabase(true);
+                    try {
+                      await onRecheckHealth();
+                    } finally {
+                      setCheckingSupabase(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] border border-amber-400/35 text-xs font-semibold text-amber-100 hover:bg-white/[0.12] disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw size={13} className={checkingSupabase ? 'animate-spin' : ''} />
+                  <span>{checkingSupabase ? 'กำลังเช็ค...' : 'เช็คอีกครั้ง'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleCopySql}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400/15 border border-amber-400/40 text-xs font-semibold text-amber-200 hover:bg-amber-400/25 shrink-0 cursor-pointer"
+              >
+                {copiedSql ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copiedSql ? 'คัดลอก SQL แล้ว' : 'คัดลอก SQL'}</span>
+              </button>
+            </div>
           </div>
           <pre className="p-3 rounded-2xl bg-[#050709] border border-amber-400/20 text-[11px] font-mono text-amber-100 overflow-x-auto">
             <code>{SUPABASE_SETUP_SQL}</code>
