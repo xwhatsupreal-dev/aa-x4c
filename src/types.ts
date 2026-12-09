@@ -63,6 +63,7 @@ export interface TeamUnit {
   rarity: Rarity;
   level?: number;
   shiny?: boolean;
+  iconId?: string;
   traits?: string[];
   stats?: {
     dmg?: string;
@@ -184,6 +185,7 @@ export interface SyncPayload {
     rarity?: string;
     level?: number;
     shiny?: boolean;
+    iconId?: string;
     traits?: string[] | Record<string, unknown> | string;
     stats?: { dmg?: string; spa?: string; rng?: string };
   }>;

@@ -68,6 +68,7 @@ interface TeamUnit {
   rarity: Rarity;
   level?: number;
   shiny?: boolean;
+  iconId?: string;
   traits?: string[];
   stats?: { dmg?: string; spa?: string; rng?: string };
 }
@@ -185,6 +186,7 @@ interface SyncPayload {
     rarity?: string;
     level?: number;
     shiny?: boolean;
+    iconId?: string;
     traits?: string[] | Record<string, unknown> | string;
     stats?: { dmg?: string; spa?: string; rng?: string };
   }>;
@@ -238,8 +240,8 @@ interface SyncPayload {
 
 type Req = IncomingMessage & { body?: unknown };
 
-const SCRIPT_VERSION = '2.9.6';
-const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)';
+const SCRIPT_VERSION = '2.9.7';
+const SCRIPT_UPDATED_AT = '6 ธ.ค. 2569 · 02:50 น. (เวลาไทย)';
 
 const RARITY_ORDER: Rarity[] = [
   'Secret',
@@ -675,6 +677,7 @@ function buildSnapshot(payload: SyncPayload, existing?: AccountSnapshot): Accoun
         rarity: normalizeRarity(u.rarity),
         level: typeof u.level === 'number' ? u.level : undefined,
         shiny: Boolean(u.shiny),
+        iconId: cleanAssetId(u.iconId),
         traits: normalizeTraits(u.traits),
         stats: u.stats,
       }))
@@ -899,7 +902,30 @@ const ALLOWED_WIKI_IMAGE_RE =
   /^https:\/\/static\.wikia\.nocookie\.net\/animeadventures\/images\//i;
 const BAD_WIKI_FILENAME_RE =
   /(?:^|\/)(?:Unknown|Placeholder|Site-logo|Wiki-wordmark|Damage_type_|No_image)/i;
+const SHINY_UNIT_FILE_RE = /(?:^|[^a-z0-9])shiny(?:[^a-z0-9]|$)/i;
+const NON_UNIT_ASSET_RE =
+  /(?:Unknown|Placeholder|Site[-_ ]logo|Wiki[-_ ]wordmark|Damage[-_ ]type|Trait[-_ ]|Star[-_ ]Fruit|SMILE[-_ ]Fruit|Cursed[-_ ]Orb|Curse[-_ ]Talisman|Soul[-_ ]Candy|Soul[-_ ]Partition|Ninja[-_ ]Scroll|SoulRestraint|Demon[-_ ]Extract|Unholy[-_ ]Pistols|Fate[-_ ]grail|Staff[-_ ]of[-_ ]Realms|Megumin[-_ ]staff|Dragon[-_ ]Fire|Magical[-_ ]Artifact|Ghoul[-_ ]Coffee|Scales[-_ ]of|Negation[-_ ]Box|Restraining[-_ ]Necklace|Marco[-_ ]belt|No[-_ ]image|\bGems\.png|\bGold\.png|\bTrophies\.png|\bPassive\.png)/i;
 const WIKI_API = 'https://animeadventures.fandom.com/api.php';
+
+function cleanUnitLookupName(raw: string): string {
+  return raw
+    .replace(/[✦★☆]/g, ' ')
+    .replace(/\[(?:shiny)\]/gi, ' ')
+    .replace(/\((?:shiny)\)/gi, ' ')
+    .replace(/^shiny\s+/i, '')
+    .replace(/\s+shiny$/i, '')
+    .replace(/[’‘]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function safeDecode(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 function isAllowedAaImageUrl(raw: string): boolean {
   if (ALLOWED_WIKI_IMAGE_RE.test(raw)) return true;
@@ -1023,13 +1049,22 @@ function isGoodWikiImageUrl(url: unknown): url is string {
   );
 }
 
+function isGoodUnitWikiCandidate(url: unknown, hint: string, allowShiny: boolean): url is string {
+  if (!isGoodWikiImageUrl(url)) return false;
+  if (/\.gif(?:\/|\?|$)/i.test(url)) return false;
+  const combined = `${safeDecode(url)} ${safeDecode(hint)}`;
+  if (NON_UNIT_ASSET_RE.test(combined)) return false;
+  if (!allowShiny && SHINY_UNIT_FILE_RE.test(combined)) return false;
+  return true;
+}
+
 async function fetchWikiJson(params: Record<string, string>): Promise<Record<string, unknown> | null> {
   try {
     const qs = new URLSearchParams({ action: 'query', format: 'json', ...params });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`${WIKI_API}?${qs.toString()}`, {
-      headers: { Accept: 'application/json', 'User-Agent': 'AAVault/2.5' },
+      headers: { Accept: 'application/json', 'User-Agent': 'AAVault/2.7' },
       signal: controller.signal,
     });
     clearTimeout(timer);
@@ -1040,8 +1075,35 @@ async function fetchWikiJson(params: Record<string, string>): Promise<Record<str
   }
 }
 
-async function queryWikiFiles(fileTitles: string[], width = 256): Promise<string | null> {
-  const titles = uniqueStrings(fileTitles).slice(0, 12);
+async function fetchWikiParse(pageTitle: string): Promise<Record<string, unknown> | null> {
+  try {
+    const qs = new URLSearchParams({
+      action: 'parse',
+      format: 'json',
+      page: pageTitle,
+      prop: 'text',
+      redirects: '1',
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${WIKI_API}?${qs.toString()}`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'AAVault/2.7' },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+async function queryWikiFiles(
+  fileTitles: string[],
+  width = 256,
+  opts?: { allowShiny?: boolean; requireShiny?: boolean; rejectNonUnit?: boolean }
+): Promise<string | null> {
+  const titles = uniqueStrings(fileTitles).slice(0, 14);
   if (titles.length === 0) return null;
   const data = await fetchWikiJson({
     titles: titles.join('|'),
@@ -1062,7 +1124,12 @@ async function queryWikiFiles(fileTitles: string[], width = 256): Promise<string
   for (const p of Object.values(query?.pages || {})) {
     if (!p || p.missing !== undefined) continue;
     const url = p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url;
-    if (p.title && isGoodWikiImageUrl(url)) byTitle.set(p.title.toLowerCase(), url);
+    if (!p.title || !isGoodWikiImageUrl(url)) continue;
+    const combined = `${safeDecode(url)} ${p.title}`;
+    if (opts?.rejectNonUnit && NON_UNIT_ASSET_RE.test(combined)) continue;
+    if (opts?.allowShiny === false && SHINY_UNIT_FILE_RE.test(combined)) continue;
+    if (opts?.requireShiny && !SHINY_UNIT_FILE_RE.test(combined)) continue;
+    byTitle.set(p.title.toLowerCase(), url);
   }
   for (const c of titles) {
     const hit = byTitle.get(c.toLowerCase());
@@ -1071,18 +1138,50 @@ async function queryWikiFiles(fileTitles: string[], width = 256): Promise<string
   return byTitle.values().next().value || null;
 }
 
-async function queryWikiPageImages(pageTitles: string[], width = 256): Promise<string | null> {
-  const titles = uniqueStrings(pageTitles).slice(0, 8);
+async function parseUnitInfoboxImage(pageTitle: string, wantShiny: boolean): Promise<string | null> {
+  const data = await fetchWikiParse(pageTitle);
+  const parseObj = data?.parse as { text?: Record<string, string> } | undefined;
+  const html = parseObj?.text?.['*'] || '';
+  if (!html) return null;
+
+  const infoboxMatch = html.match(/<aside[^>]*class="[^"]*portable-infobox[^"]*"[\s\S]*?<\/aside>/i);
+  const scopeHtml = infoboxMatch ? infoboxMatch[0] : html.slice(0, 12000);
+  const candidates: Array<{ url: string; shiny: boolean }> = [];
+
+  for (const m of scopeHtml.matchAll(
+    /(?:data-image-name="([^"]+)"|alt="([^"]+)")[^>]{0,240}?(?:data-src|src)="(https:\/\/static\.wikia\.nocookie\.net\/animeadventures\/images\/[^"]+)"/gi
+  )) {
+    const label = m[1] || m[2] || '';
+    const url = m[3];
+    if (!isGoodUnitWikiCandidate(url, label, wantShiny)) continue;
+    candidates.push({
+      url,
+      shiny: SHINY_UNIT_FILE_RE.test(`${safeDecode(url)} ${label}`),
+    });
+  }
+
+  if (wantShiny) {
+    return candidates.find((c) => c.shiny)?.url || null;
+  }
+  return candidates.find((c) => !c.shiny)?.url || null;
+}
+
+async function resolveUnitFromWikiPages(pageTitles: string[], wantShiny: boolean): Promise<string | null> {
+  const titles = uniqueStrings(pageTitles).slice(0, 6);
   if (titles.length === 0) return null;
+
   const data = await fetchWikiJson({
     titles: titles.join('|'),
-    prop: 'pageimages',
+    prop: 'pageimages|images',
     piprop: 'thumbnail|original',
-    pithumbsize: String(width),
+    pithumbsize: '256',
+    imlimit: '36',
     redirects: '1',
   });
   const query = data?.query as
     | {
+        normalized?: Array<{ from?: string; to?: string }>;
+        redirects?: Array<{ from?: string; to?: string }>;
         pages?: Record<
           string,
           {
@@ -1090,31 +1189,154 @@ async function queryWikiPageImages(pageTitles: string[], width = 256): Promise<s
             missing?: string;
             thumbnail?: { source?: string };
             original?: { source?: string };
+            images?: Array<{ title?: string }>;
           }
         >;
       }
     | undefined;
-  const byTitle = new Map<string, string>();
+
+  const aliasToTarget = new Map<string, string>();
+  for (const n of query?.normalized || []) {
+    if (n.from && n.to) aliasToTarget.set(n.from.toLowerCase(), n.to.toLowerCase());
+  }
+  for (const r of query?.redirects || []) {
+    if (r.from && r.to) aliasToTarget.set(r.from.toLowerCase(), r.to.toLowerCase());
+  }
+
+  type PageEntry = {
+    title?: string;
+    missing?: string;
+    thumbnail?: { source?: string };
+    original?: { source?: string };
+    images?: Array<{ title?: string }>;
+  };
+  const pageByTitle = new Map<string, PageEntry>();
   for (const p of Object.values(query?.pages || {})) {
-    if (!p || p.missing !== undefined) continue;
-    const url = p.thumbnail?.source || p.original?.source;
-    if (p.title && isGoodWikiImageUrl(url)) byTitle.set(p.title.toLowerCase(), url);
+    if (p?.title && p.missing === undefined) pageByTitle.set(p.title.toLowerCase(), p);
   }
-  for (const c of titles) {
-    const hit = byTitle.get(c.toLowerCase());
-    if (hit) return hit;
+
+  const orderedPages: PageEntry[] = [];
+  const seenTitles = new Set<string>();
+  for (const cand of titles) {
+    let key = cand.toLowerCase();
+    for (let hop = 0; hop < 3; hop++) {
+      const next = aliasToTarget.get(key);
+      if (!next || next === key) break;
+      key = next;
+    }
+    const pg = pageByTitle.get(key);
+    if (pg?.title && !seenTitles.has(pg.title.toLowerCase())) {
+      seenTitles.add(pg.title.toLowerCase());
+      orderedPages.push(pg);
+    }
   }
-  return byTitle.values().next().value || null;
+  for (const pg of pageByTitle.values()) {
+    if (pg.title && !seenTitles.has(pg.title.toLowerCase())) {
+      seenTitles.add(pg.title.toLowerCase());
+      orderedPages.push(pg);
+    }
+  }
+
+  for (const p of orderedPages) {
+    const pageTitle = p.title || '';
+    const pageTokens = normalizeMatchTokens(pageTitle);
+    const piUrl = p.thumbnail?.source || p.original?.source;
+    const piIsShiny = Boolean(piUrl && SHINY_UNIT_FILE_RE.test(safeDecode(piUrl)));
+
+    if (!wantShiny) {
+      if (piUrl && isGoodUnitWikiCandidate(piUrl, pageTitle, false)) return piUrl;
+
+      const rawImgs = (p.images || [])
+        .map((im) => im.title || '')
+        .filter((t) => t && !NON_UNIT_ASSET_RE.test(t) && !SHINY_UNIT_FILE_RE.test(t));
+
+      if (rawImgs.length > 0) {
+        const ranked = rawImgs
+          .map((fileTitle) => {
+            const ftTokens = normalizeMatchTokens(fileTitle);
+            const overlap = pageTokens.filter((tk) => ftTokens.includes(tk)).length;
+            const poseBonus = /\(pose\)/i.test(fileTitle) ? 0.5 : 0;
+            const extBonus = /\.png$/i.test(fileTitle) ? 0.5 : 0;
+            return { fileTitle, score: overlap * 10 + poseBonus + extBonus };
+          })
+          .sort((a, b) => b.score - a.score);
+
+        const strongMatches = ranked.filter((r) => r.score >= 10 || piIsShiny).map((r) => r.fileTitle);
+        if (strongMatches.length > 0) {
+          const hit = await queryWikiFiles(strongMatches.slice(0, 6), 256, {
+            allowShiny: false,
+            rejectNonUnit: true,
+          });
+          if (hit) return hit;
+        }
+      }
+
+      if (pageTitle) {
+        const infoboxHit = await parseUnitInfoboxImage(pageTitle, false);
+        if (infoboxHit) return infoboxHit;
+      }
+    } else {
+      const shinyFiles = (p.images || [])
+        .map((im) => im.title || '')
+        .filter((t) => t && !NON_UNIT_ASSET_RE.test(t) && SHINY_UNIT_FILE_RE.test(t));
+
+      if (shinyFiles.length > 0) {
+        const ranked = shinyFiles
+          .map((fileTitle) => {
+            const ftTokens = normalizeMatchTokens(fileTitle);
+            const overlap = pageTokens.filter((tk) => ftTokens.includes(tk)).length;
+            return { fileTitle, score: overlap };
+          })
+          .sort((a, b) => b.score - a.score)
+          .map((r) => r.fileTitle);
+        const hit = await queryWikiFiles(ranked.slice(0, 6), 256, {
+          allowShiny: true,
+          requireShiny: true,
+          rejectNonUnit: true,
+        });
+        if (hit) return hit;
+      }
+
+      if (piUrl && piIsShiny && isGoodUnitWikiCandidate(piUrl, pageTitle, true)) return piUrl;
+    }
+  }
+
+  return null;
 }
 
-async function searchWikiFileStrict(searchText: string, width = 256): Promise<string | null> {
+async function searchWikiUnitPageTitle(searchText: string): Promise<string | null> {
+  const targetTokens = normalizeMatchTokens(searchText);
+  if (targetTokens.length === 0) return null;
+  const data = await fetchWikiJson({
+    list: 'search',
+    srsearch: searchText,
+    srnamespace: '0',
+    srlimit: '4',
+  });
+  const search = (data?.query as { search?: Array<{ title?: string }> } | undefined)?.search || [];
+  for (const item of search) {
+    if (!item.title) continue;
+    const titleTokens = normalizeMatchTokens(item.title);
+    const matched = targetTokens.filter((t) => titleTokens.includes(t)).length;
+    if (matched >= targetTokens.length || (targetTokens.length >= 2 && matched >= targetTokens.length - 1)) {
+      return item.title;
+    }
+  }
+  return null;
+}
+
+async function searchWikiFileStrict(
+  searchText: string,
+  width = 256,
+  opts?: { allowShiny?: boolean; requireShiny?: boolean; rejectNonUnit?: boolean }
+): Promise<string | null> {
   const targetTokens = normalizeMatchTokens(searchText);
   if (targetTokens.length === 0) return null;
   const data = await fetchWikiJson({
     generator: 'search',
     gsrsearch: searchText,
     gsrnamespace: '6',
-    gsrlimit: '4',
+    gsrlimit: '6',
     prop: 'imageinfo',
     iiprop: 'url',
     iiurlwidth: String(width),
@@ -1131,6 +1353,10 @@ async function searchWikiFileStrict(searchText: string, width = 256): Promise<st
   for (const p of pages) {
     const url = p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url;
     if (!p.title || !isGoodWikiImageUrl(url) || /\.gif(?:\/|\?|$)/i.test(url)) continue;
+    const combined = `${safeDecode(url)} ${p.title}`;
+    if (opts?.rejectNonUnit && NON_UNIT_ASSET_RE.test(combined)) continue;
+    if (opts?.allowShiny === false && SHINY_UNIT_FILE_RE.test(combined)) continue;
+    if (opts?.requireShiny && !SHINY_UNIT_FILE_RE.test(combined)) continue;
     const fileTokens = normalizeMatchTokens(p.title);
     const matched = targetTokens.filter((t) => fileTokens.includes(t)).length;
     if (matched >= targetTokens.length || (targetTokens.length >= 2 && matched >= targetTokens.length - 1)) {
@@ -1147,9 +1373,11 @@ async function resolveAaImageUrl(opts: {
   world: string;
   map: string;
   assetId: string;
+  shiny?: boolean;
 }): Promise<string | null> {
-  const { kind, name, id, world, map, assetId } = opts;
-  const cacheKey = `${kind}|${name.toLowerCase()}|${id.toLowerCase()}|${world.toLowerCase()}|${map.toLowerCase()}|${assetId}`;
+  const { kind, name, id, world, map, assetId, shiny } = opts;
+  const wantShiny = Boolean(shiny) || /\bshiny\b/i.test(name);
+  const cacheKey = `${kind}|${name.toLowerCase()}|${id.toLowerCase()}|${world.toLowerCase()}|${map.toLowerCase()}|${assetId}|${wantShiny ? '1' : '0'}`;
   const now = Date.now();
   const cached = aaImageCache.get(cacheKey);
   if (cached && cached.exp > now) return cached.url;
@@ -1160,7 +1388,8 @@ async function resolveAaImageUrl(opts: {
   }
 
   if (!resolved) {
-    const baseName = stripParens(name);
+    const cleanName = kind === 'unit' ? cleanUnitLookupName(name) : name;
+    const baseName = stripParens(cleanName);
     const idTitle = titleCaseFromId(id);
 
     if (kind === 'currency') {
@@ -1243,13 +1472,87 @@ async function resolveAaImageUrl(opts: {
         resolved = await searchWikiFileStrict(`Map ${stageNames[0]}`, 320);
       }
     } else if (kind === 'unit') {
-      const pageCandidates = uniqueStrings([name, baseName, idTitle]);
-      resolved = await queryWikiPageImages(pageCandidates, 256);
-      if (!resolved) {
-        const fileCandidates = uniqueStrings(
-          pageCandidates.flatMap((s) => [`File:${s}.png`, `File:${s} (Pose).png`])
+      const exactNames = uniqueStrings([cleanName]);
+      const fallbackNames = uniqueStrings([baseName, idTitle]).filter(
+        (s) => !exactNames.some((e) => e.toLowerCase() === s.toLowerCase())
+      );
+
+      const buildNormalFiles = (list: string[]) =>
+        uniqueStrings(
+          list.flatMap((s) => [
+            `File:${s}.png`,
+            `File:${s} (Normal).png`,
+            `File:${s} (Pose).png`,
+            `File:${s} (Base).png`,
+            `File:${s}.webp`,
+          ])
         );
-        resolved = await queryWikiFiles(fileCandidates, 256);
+      const buildShinyFiles = (list: string[]) =>
+        uniqueStrings(
+          list.flatMap((s) => [
+            `File:${s} Shiny.png`,
+            `File:${s} (Shiny).png`,
+            `File:${s} Shiny (Pose).png`,
+            `File:${s} (Shiny) (Pose).png`,
+            `File:${s} (Pose) Shiny.png`,
+            `File:Shiny ${s}.png`,
+            `File:${s} Shiny.webp`,
+          ])
+        );
+
+      if (wantShiny) {
+        resolved = await queryWikiFiles(buildShinyFiles(exactNames), 256, {
+          allowShiny: true,
+          requireShiny: true,
+          rejectNonUnit: true,
+        });
+        if (!resolved && exactNames.length > 0) {
+          resolved = await resolveUnitFromWikiPages(exactNames, true);
+        }
+        if (!resolved && fallbackNames.length > 0) {
+          resolved = await queryWikiFiles(buildShinyFiles(fallbackNames), 256, {
+            allowShiny: true,
+            requireShiny: true,
+            rejectNonUnit: true,
+          });
+        }
+      }
+
+      if (!resolved && exactNames.length > 0) {
+        resolved = await queryWikiFiles(buildNormalFiles(exactNames), 256, {
+          allowShiny: false,
+          rejectNonUnit: true,
+        });
+      }
+      if (!resolved && exactNames.length > 0) {
+        resolved = await resolveUnitFromWikiPages(exactNames, false);
+      }
+      if (!resolved && fallbackNames.length > 0) {
+        resolved = await queryWikiFiles(buildNormalFiles(fallbackNames), 256, {
+          allowShiny: false,
+          rejectNonUnit: true,
+        });
+        if (!resolved) {
+          resolved = await resolveUnitFromWikiPages(fallbackNames, false);
+        }
+      }
+      if (!resolved) {
+        for (const cand of uniqueStrings([...exactNames, ...fallbackNames])) {
+          resolved = await searchWikiFileStrict(cand, 256, {
+            allowShiny: false,
+            rejectNonUnit: true,
+          });
+          if (resolved) break;
+        }
+      }
+      if (!resolved && cleanName) {
+        const pageTitle = await searchWikiUnitPageTitle(cleanName);
+        if (pageTitle) {
+          resolved = await resolveUnitFromWikiPages([pageTitle], wantShiny);
+          if (!resolved && wantShiny) {
+            resolved = await resolveUnitFromWikiPages([pageTitle], false);
+          }
+        }
       }
     } else {
       const combinedItem = `${id} ${name}`.toLowerCase();
@@ -2808,6 +3111,32 @@ local function itemImg(id)
 	return nil
 end
 
+local UnitIconsFolder = (GuiAs and (GuiAs:FindFirstChild("_UnitIcons") or GuiAs:FindFirstChild("UnitIcons")))
+	or (Assets and Assets:FindFirstChild("UnitIcons"))
+
+local function unitImg(id)
+	if not id then return nil end
+	for _, folder in ipairs({ UnitIconsFolder, OverrideIcons }) do
+		if folder then
+			local l = folder:FindFirstChild(tostring(id))
+			if l then
+				if (l:IsA("ImageLabel") or l:IsA("ImageButton")) and l.Image ~= "" then return l.Image end
+				for _, x in ipairs(l:GetDescendants()) do
+					if (x:IsA("ImageLabel") or x:IsA("ImageButton")) and x.Image ~= "" then return x.Image end
+				end
+			end
+		end
+	end
+	local d = unitDef(id)
+	if type(d) == "table" then
+		for _, k in ipairs({ "icon", "image", "_icon", "thumbnail", "portrait", "card_image" }) do
+			local v = d[k]
+			if type(v) == "string" and v ~= "" then return v end
+		end
+	end
+	return nil
+end
+
 local function scanGuiCurrencyIcon(keywords)
 	local guiCandidates = { "ResultsUI", "HUD", "MainUI", "Currencies", "TopBar", "spawn_units", "LevelRewards" }
 	for _, gn in ipairs(guiCandidates) do
@@ -3162,7 +3491,7 @@ function Hub.ScanAndUploadGameAssets(force)
 			local queuedId = {}
 			local function enqueue(imgUri, kind, label, maxDim, useAlpha)
 				local aid = extractAssetId(imgUri)
-				if not aid or queuedId[aid] or #queue >= 42 then return end
+				if not aid or queuedId[aid] or #queue >= 56 then return end
 				queuedId[aid] = true
 				queue[#queue + 1] = { aid = aid, uri = imgUri, kind = kind, label = label, maxDim = maxDim, useAlpha = useAlpha }
 			end
@@ -3185,6 +3514,10 @@ function Hub.ScanAndUploadGameAssets(force)
 			if Hub.CurrencyIcons.traitReroll then
 				enqueue(Hub.CurrencyIcons.traitReroll, "currency", "Reroll Token", 72, true)
 			end
+			-- 1.5) ไอคอนยูนิตในทีม (ถ้าตัวเกมมีไฟล์ไอคอน 2D)
+			for _, u in ipairs(Hub.TeamList or {}) do
+				if u.img then enqueue(u.img, "unit", u.name or u.id, 96, true) end
+			end
 			-- 2) รูปด่าน + ไอคอนของรางวัลในประวัติจบด่านล่าสุด
 			for i = 1, math.min(#Hub.Rewards, 24) do
 				local rw = Hub.Rewards[i]
@@ -3206,15 +3539,15 @@ function Hub.ScanAndUploadGameAssets(force)
 			end
 			local itemCount = 0
 			for _, it in ipairs(Hub.Bag or {}) do
-				if it.img and itemCount < 16 then
+				if it.img and itemCount < 28 then
 					itemCount = itemCount + 1
 					enqueue(it.img, "item", it.name or it.id, 72, true)
 				end
 			end
-			-- 5) รูปด่านอื่นๆ ใน MapIcons (สูงสุดรวม 42 รูป)
+			-- 5) รูปด่านอื่นๆ ใน MapIcons (สูงสุดรวม 56 รูป)
 			if MapIcons then
 				for _, child in ipairs(MapIcons:GetChildren()) do
-					if #queue >= 42 then break end
+					if #queue >= 56 then break end
 					local img = firstImageInside(child)
 					if img then enqueue(img, "stage", child.Name, 160, false) end
 				end
@@ -3488,6 +3821,7 @@ function Hub.ReadTeam()
 			lv = math.floor(ingLv[uuid])
 		end
 		if lv <= 0 then lv = 1 end
+		local uImg = unitImg(uid)
 		out[slot] = {
 			slot = slot,
 			uuid = tostring(uuid),
@@ -3496,6 +3830,8 @@ function Hub.ReadTeam()
 			rarity = uRarity(uid),
 			shiny = u.shiny == true,
 			level = lv,
+			img = uImg,
+			iconId = extractAssetId(uImg),
 			traits = extractTraits(u),
 			model = models[slot],
 		}
@@ -3606,10 +3942,11 @@ function Hub.ReadBag()
 			end
 		end
 		for _, uid in ipairs(order) do
+			local uImg = unitImg(uid)
 			out[#out + 1] = {
 				kind = "unit", id = uid, qty = agg[uid],
 				name = uName(uid), rarity = uRarity(uid), group = "Units",
-				img = nil, iconId = nil,
+				img = uImg, iconId = extractAssetId(uImg),
 			}
 		end
 	end
@@ -3890,6 +4227,7 @@ local function buildPayloadJson()
 			rarity = u.rarity,
 			level = u.level,
 			shiny = u.shiny == true,
+			iconId = u.iconId,
 			traits = u.traits or {},
 		}
 	end
@@ -5767,6 +6105,8 @@ export default async function handler(req: Req, res: ServerResponse) {
     const world = (parsedUrl.searchParams.get('world') || '').trim().slice(0, 64);
     const map = (parsedUrl.searchParams.get('map') || '').trim().slice(0, 64);
     const assetId = (parsedUrl.searchParams.get('assetId') || '').trim().slice(0, 24);
+    const shinyParam = (parsedUrl.searchParams.get('shiny') || '').trim().toLowerCase();
+    const shiny = shinyParam === '1' || shinyParam === 'true';
 
     if (!name && !id && !world && !map && !assetId) {
       res.writeHead(400, CORS_HEADERS);
@@ -5790,7 +6130,7 @@ export default async function handler(req: Req, res: ServerResponse) {
     }
 
     try {
-      const imageUrl = await resolveAaImageUrl({ kind, name, id, world, map, assetId });
+      const imageUrl = await resolveAaImageUrl({ kind, name, id, world, map, assetId, shiny });
       if (!imageUrl || !isAllowedAaImageUrl(imageUrl)) {
         res.writeHead(404, {
           'Cache-Control': cleanId ? 'no-store' : 'public, max-age=1800',

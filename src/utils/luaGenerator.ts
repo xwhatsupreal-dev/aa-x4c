@@ -1095,6 +1095,32 @@ local function itemImg(id)
 	return nil
 end
 
+local UnitIconsFolder = (GuiAs and (GuiAs:FindFirstChild("_UnitIcons") or GuiAs:FindFirstChild("UnitIcons")))
+	or (Assets and Assets:FindFirstChild("UnitIcons"))
+
+local function unitImg(id)
+	if not id then return nil end
+	for _, folder in ipairs({ UnitIconsFolder, OverrideIcons }) do
+		if folder then
+			local l = folder:FindFirstChild(tostring(id))
+			if l then
+				if (l:IsA("ImageLabel") or l:IsA("ImageButton")) and l.Image ~= "" then return l.Image end
+				for _, x in ipairs(l:GetDescendants()) do
+					if (x:IsA("ImageLabel") or x:IsA("ImageButton")) and x.Image ~= "" then return x.Image end
+				end
+			end
+		end
+	end
+	local d = unitDef(id)
+	if type(d) == "table" then
+		for _, k in ipairs({ "icon", "image", "_icon", "thumbnail", "portrait", "card_image" }) do
+			local v = d[k]
+			if type(v) == "string" and v ~= "" then return v end
+		end
+	end
+	return nil
+end
+
 local function scanGuiCurrencyIcon(keywords)
 	local guiCandidates = { "ResultsUI", "HUD", "MainUI", "Currencies", "TopBar", "spawn_units", "LevelRewards" }
 	for _, gn in ipairs(guiCandidates) do
@@ -1449,7 +1475,7 @@ function Hub.ScanAndUploadGameAssets(force)
 			local queuedId = {}
 			local function enqueue(imgUri, kind, label, maxDim, useAlpha)
 				local aid = extractAssetId(imgUri)
-				if not aid or queuedId[aid] or #queue >= 42 then return end
+				if not aid or queuedId[aid] or #queue >= 56 then return end
 				queuedId[aid] = true
 				queue[#queue + 1] = { aid = aid, uri = imgUri, kind = kind, label = label, maxDim = maxDim, useAlpha = useAlpha }
 			end
@@ -1472,6 +1498,10 @@ function Hub.ScanAndUploadGameAssets(force)
 			if Hub.CurrencyIcons.traitReroll then
 				enqueue(Hub.CurrencyIcons.traitReroll, "currency", "Reroll Token", 72, true)
 			end
+			-- 1.5) ไอคอนยูนิตในทีม (ถ้าตัวเกมมีไฟล์ไอคอน 2D)
+			for _, u in ipairs(Hub.TeamList or {}) do
+				if u.img then enqueue(u.img, "unit", u.name or u.id, 96, true) end
+			end
 			-- 2) รูปด่าน + ไอคอนของรางวัลในประวัติจบด่านล่าสุด
 			for i = 1, math.min(#Hub.Rewards, 24) do
 				local rw = Hub.Rewards[i]
@@ -1493,15 +1523,15 @@ function Hub.ScanAndUploadGameAssets(force)
 			end
 			local itemCount = 0
 			for _, it in ipairs(Hub.Bag or {}) do
-				if it.img and itemCount < 16 then
+				if it.img and itemCount < 28 then
 					itemCount = itemCount + 1
 					enqueue(it.img, "item", it.name or it.id, 72, true)
 				end
 			end
-			-- 5) รูปด่านอื่นๆ ใน MapIcons (สูงสุดรวม 42 รูป)
+			-- 5) รูปด่านอื่นๆ ใน MapIcons (สูงสุดรวม 56 รูป)
 			if MapIcons then
 				for _, child in ipairs(MapIcons:GetChildren()) do
-					if #queue >= 42 then break end
+					if #queue >= 56 then break end
 					local img = firstImageInside(child)
 					if img then enqueue(img, "stage", child.Name, 160, false) end
 				end
@@ -1775,6 +1805,7 @@ function Hub.ReadTeam()
 			lv = math.floor(ingLv[uuid])
 		end
 		if lv <= 0 then lv = 1 end
+		local uImg = unitImg(uid)
 		out[slot] = {
 			slot = slot,
 			uuid = tostring(uuid),
@@ -1783,6 +1814,8 @@ function Hub.ReadTeam()
 			rarity = uRarity(uid),
 			shiny = u.shiny == true,
 			level = lv,
+			img = uImg,
+			iconId = extractAssetId(uImg),
 			traits = extractTraits(u),
 			model = models[slot],
 		}
@@ -1893,10 +1926,11 @@ function Hub.ReadBag()
 			end
 		end
 		for _, uid in ipairs(order) do
+			local uImg = unitImg(uid)
 			out[#out + 1] = {
 				kind = "unit", id = uid, qty = agg[uid],
 				name = uName(uid), rarity = uRarity(uid), group = "Units",
-				img = nil, iconId = nil,
+				img = uImg, iconId = extractAssetId(uImg),
 			}
 		end
 	end
@@ -2177,6 +2211,7 @@ local function buildPayloadJson()
 			rarity = u.rarity,
 			level = u.level,
 			shiny = u.shiny == true,
+			iconId = u.iconId,
 			traits = u.traits or {},
 		}
 	end

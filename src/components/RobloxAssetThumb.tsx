@@ -9,6 +9,7 @@ interface RobloxAssetThumbProps {
   itemId?: string;
   world?: string;
   map?: string;
+  shiny?: boolean;
   alt: string;
   className?: string;
   fallback?: ReactNode;
@@ -21,6 +22,7 @@ export function RobloxAssetThumb({
   itemId,
   world,
   map,
+  shiny,
   alt,
   className = 'w-full h-full object-cover',
   fallback = null,
@@ -40,6 +42,7 @@ export function RobloxAssetThumb({
     if (cleanWorld) params.set('world', cleanWorld);
     if (cleanMap) params.set('map', cleanMap);
     if (cleanId) params.set('assetId', cleanId);
+    if (kind === 'unit' && shiny) params.set('shiny', '1');
     baseSrc = `/api/aa-image?${params.toString()}`;
   } else if (cleanId) {
     baseSrc = `/api/asset-image?id=${encodeURIComponent(cleanId)}`;

@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.6';
-export const SCRIPT_UPDATED_AT = '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.7';
+export const SCRIPT_UPDATED_AT = '6 ธ.ค. 2569 · 02:50 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,13 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.7',
+    updatedAt: '6 ธ.ค. 2569 · 02:50 น. (เวลาไทย)',
+    highlights: [
+      'ปรับระบบจับคู่รูปยูนิตให้ตรงขึ้น — แยกรูปยูนิตธรรมดาออกจากรูป Shiny 100% (ตัวธรรมดาจะไม่ดึงรูป Shiny มาแสดงแทนอีก), ค้นจากไฟล์หลัก/Infobox บน Wiki ก่อน, เพิ่มตัวเช็คไอคอนยูนิตจากในเกม และขยายคิวอัปโหลดรูปไอเทมในกระเป๋าให้ครบมากขึ้น',
+    ],
+  },
   {
     version: '2.9.6',
     updatedAt: '24 พ.ย. 2569 · 21:00 น. (เวลาไทย)',

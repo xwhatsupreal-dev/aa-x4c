@@ -1288,6 +1288,8 @@ export function AccountDashboard({
                           kind="unit"
                           name={unit.name}
                           itemId={unit.id}
+                          assetId={unit.iconId}
+                          shiny={unit.shiny}
                           alt={unit.name}
                           className="w-full h-full object-cover object-top"
                           fallback={
@@ -1372,6 +1374,8 @@ export function AccountDashboard({
                       kind="unit"
                       name={activeUnit.name}
                       itemId={activeUnit.id}
+                      assetId={activeUnit.iconId}
+                      shiny={activeUnit.shiny}
                       alt={activeUnit.name}
                       className="w-full h-full object-cover object-top"
                       fallback={

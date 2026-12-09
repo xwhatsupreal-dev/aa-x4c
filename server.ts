@@ -382,6 +382,7 @@ function buildSnapshotFromPayload(payload: SyncPayload, existing?: AccountSnapsh
         rarity: normalizeRarity(u.rarity),
         level: typeof u.level === 'number' ? u.level : undefined,
         shiny: Boolean(u.shiny),
+        iconId: cleanAssetId(u.iconId),
         traits: normalizeTraits(u.traits),
         stats: u.stats,
       }))
@@ -819,6 +820,8 @@ async function startServer() {
     const world = typeof req.query.world === 'string' ? req.query.world.trim().slice(0, 64) : '';
     const map = typeof req.query.map === 'string' ? req.query.map.trim().slice(0, 64) : '';
     const assetId = typeof req.query.assetId === 'string' ? req.query.assetId.trim().slice(0, 24) : '';
+    const shiny =
+      req.query.shiny === '1' || req.query.shiny === 'true';
 
     if (!name && !id && !world && !map && !assetId) {
       res.status(400).end('Missing image query');
@@ -838,7 +841,7 @@ async function startServer() {
     }
 
     try {
-      const imageUrl = await resolveAaImageUrl({ kind, name, id, world, map, assetId });
+      const imageUrl = await resolveAaImageUrl({ kind, name, id, world, map, assetId, shiny });
       if (!imageUrl || !isAllowedAaImageUrl(imageUrl)) {
         res.setHeader('Cache-Control', cleanAssetId ? 'no-store' : 'public, max-age=1800');
         res.status(404).end();
@@ -1075,16 +1078,25 @@ async function startServer() {
   });
 
   let viteServer: Awaited<ReturnType<typeof createViteServer>> | null = null;
+  let viteMiddlewares: ((req: express.Request, res: express.Response, next: express.NextFunction) => void) | null = null;
+  let viteInitPromise: Promise<void> | null = null;
 
   if (process.env.NODE_ENV !== 'production') {
-    viteServer = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
-      },
-      appType: 'spa',
+    app.use(async (req, res, next) => {
+      if (!viteMiddlewares && viteInitPromise) {
+        try {
+          await viteInitPromise;
+        } catch (err) {
+          next(err);
+          return;
+        }
+      }
+      if (viteMiddlewares) {
+        viteMiddlewares(req, res, next);
+      } else {
+        next();
+      }
     });
-    app.use(viteServer.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -1096,6 +1108,23 @@ async function startServer() {
   const httpServer = app.listen(PORT, '0.0.0.0', () => {
     console.log(`AA Vault server running on http://localhost:${PORT}`);
   });
+
+  if (process.env.NODE_ENV !== 'production') {
+    viteInitPromise = createViteServer({
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+      },
+      appType: 'spa',
+    }).then((vs) => {
+      viteServer = vs;
+      viteMiddlewares = vs.middlewares;
+    });
+    viteInitPromise.catch((err) => {
+      console.error('Failed to initialize Vite middleware:', err);
+    });
+  }
 
   const shutdown = async () => {
     if (viteServer) {
