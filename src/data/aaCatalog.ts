@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.8';
-export const SCRIPT_UPDATED_AT = '14 ธ.ค. 2569 · 10:10 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.9';
+export const SCRIPT_UPDATED_AT = '14 ธ.ค. 2569 · 10:45 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,15 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.9',
+    updatedAt: '14 ธ.ค. 2569 · 10:45 น. (เวลาไทย)',
+    highlights: [
+      'เพิ่มโหมดแถบมินิแคปซูลเรียลไทม์ค้างไว้ตรง "กลางจอบนสุด" (เมื่อปิด GUI ในเว็บ หรือกดปุ่ม ✕ พับหน้าต่างใหญ่ในเกม จะย่อเหลือแถบมินิสุดสวยไม่หายไปไหน)',
+      'ปรับดีไซน์แคปซูลใหม่แบบ Dynamic Island ไล่เฉดกระจกดำ ขอบเรืองแสงตามสถานะ ไอคอนด่านทรงกลม เส้นแสงด้านบน และเลข Wave/เพชร/ทอง/ทีม/เวลาไทยสดทุก 1 วินาที',
+      'ดันตำแหน่ง HUD และ Toast ขึ้นไปที่ขอบบนสุดตรงกลางจอ (IgnoreGuiInset = true) ให้ดูโปร่งตา ไม่ทับปุ่มและไม่เกะกะพื้นที่เล่น',
+    ],
+  },
   {
     version: '2.9.8',
     updatedAt: '14 ธ.ค. 2569 · 10:10 น. (เวลาไทย)',

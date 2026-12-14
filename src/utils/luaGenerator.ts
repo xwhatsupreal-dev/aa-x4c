@@ -7,21 +7,23 @@ export function generateWebSyncLuaScript(
   showInGameGui = true
 ): string {
   const endpoint = endpointUrl.trim().replace(/\/$/, '');
-  const guiSection = showInGameGui
-    ? `
+  const guiSection = `
 ------------------------------------------------------------------
--- 6) MAIN IN-GAME GUI (2K | Top-Center Real-Time Dynamic HUD)
+-- 6) MAIN IN-GAME GUI (2K | Top-Center Dynamic Island HUD & Mini Mode)
 ------------------------------------------------------------------
+Hub.HasFullGui = ${showInGameGui ? 'true' : 'false'}
 Hub.ShowGui = true
+Hub.MiniOnly = ${showInGameGui ? 'false' : 'true'}
 Hub.HudExpanded = false
 Hub.HudDragged = false
 
-local COLLAPSED_H = 56
+local MINI_H = 44
+local FULL_COLLAPSED_H = 52
 local gui = Instance.new("ScreenGui")
 gui.Name = "2K_RewardTracker"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 85
-gui.IgnoreGuiInset = false
+gui.IgnoreGuiInset = true
 pcall(function() gui.Parent = (gethui and gethui()) or PG end)
 if not gui.Parent then gui.Parent = PG end
 
@@ -31,56 +33,80 @@ stash.BackgroundTransparency = 1
 stash.Visible = false
 stash.Parent = gui
 
-local initHudW = getHudWidth()
+local function currentBarH()
+	return Hub.MiniOnly and MINI_H or FULL_COLLAPSED_H
+end
+
 local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(initHudW, COLLAPSED_H)
+main.Size = UDim2.fromOffset(getHudWidth(), currentBarH())
 main.AnchorPoint = Vector2.new(0.5, 0)
-main.Position = UDim2.new(0.5, 0, 0, 8)
-main.BackgroundColor3 = Color3.fromRGB(10, 14, 20)
-main.BackgroundTransparency = 0.05
+main.Position = UDim2.new(0.5, 0, 0, getTopOffsetY())
+main.BackgroundColor3 = Color3.fromRGB(9, 13, 20)
+main.BackgroundTransparency = 0.06
 main.BorderSizePixel = 0
 main.ClipsDescendants = true
 main.Active = true
 main.Parent = gui
 Hub.MainFrame = main
 
-Instance.new("UICorner", main).CornerRadius = UDim.new(0, 16)
+local mainCorner = Instance.new("UICorner", main)
+mainCorner.CornerRadius = UDim.new(0, 22)
 local mgrad = Instance.new("UIGradient", main)
-mgrad.Rotation = 135
+mgrad.Rotation = 125
 mgrad.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 24, 36)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 12, 18)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(21, 30, 46)),
+	ColorSequenceKeypoint.new(0.55, Color3.fromRGB(11, 16, 25)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 10, 16)),
 })
 local mstroke = Instance.new("UIStroke", main)
-mstroke.Color = Color3.fromRGB(16, 210, 142)
-mstroke.Thickness = 1.2
-mstroke.Transparency = 0.25
+mstroke.Color = Color3.fromRGB(16, 235, 155)
+mstroke.Thickness = 1.25
+mstroke.Transparency = 0.18
 
--- Top-Center Compact Live Pill Header (56px)
+-- Specular glass rim highlight at the very top edge
+local topGlow = Instance.new("Frame")
+topGlow.Size = UDim2.new(1, -36, 0, 1)
+topGlow.Position = UDim2.fromOffset(18, 0)
+topGlow.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+topGlow.BackgroundTransparency = 0.68
+topGlow.BorderSizePixel = 0
+topGlow.ZIndex = 7
+topGlow.Parent = main
+local tgGrad = Instance.new("UIGradient", topGlow)
+tgGrad.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.22, 0.25),
+	NumberSequenceKeypoint.new(0.5, 0),
+	NumberSequenceKeypoint.new(0.78, 0.25),
+	NumberSequenceKeypoint.new(1, 1),
+})
+
+-- Top-Center Dynamic Capsule Header
 local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, COLLAPSED_H)
+header.Size = UDim2.new(1, 0, 0, currentBarH())
 header.BackgroundTransparency = 1
 header.Active = true
 header.ZIndex = 3
 header.Parent = main
 
 local thumbWrap = Instance.new("Frame")
-thumbWrap.Size = UDim2.fromOffset(40, 40)
-thumbWrap.Position = UDim2.fromOffset(8, 8)
-thumbWrap.BackgroundColor3 = Color3.fromRGB(19, 26, 38)
+thumbWrap.Size = Hub.MiniOnly and UDim2.fromOffset(30, 30) or UDim2.fromOffset(36, 36)
+thumbWrap.Position = Hub.MiniOnly and UDim2.fromOffset(7, 7) or UDim2.fromOffset(8, 8)
+thumbWrap.BackgroundColor3 = Color3.fromRGB(17, 24, 36)
 thumbWrap.BorderSizePixel = 0
 thumbWrap.ZIndex = 4
 thumbWrap.Parent = header
-Instance.new("UICorner", thumbWrap).CornerRadius = UDim.new(0, 11)
+Instance.new("UICorner", thumbWrap).CornerRadius = UDim.new(1, 0)
 local thumbStroke = Instance.new("UIStroke", thumbWrap)
-thumbStroke.Color = Color3.fromRGB(45, 58, 78)
-thumbStroke.Thickness = 1
+thumbStroke.Color = Color3.fromRGB(16, 235, 155)
+thumbStroke.Thickness = 1.2
+thumbStroke.Transparency = 0.28
 
 local thumbFallback = Instance.new("TextLabel")
 thumbFallback.Size = UDim2.fromScale(1, 1)
 thumbFallback.BackgroundTransparency = 1
 thumbFallback.Font = Enum.Font.GothamBold
-thumbFallback.TextSize = 13
+thumbFallback.TextSize = 11
 thumbFallback.TextColor3 = Color3.fromRGB(16, 245, 160)
 thumbFallback.Text = "2K"
 thumbFallback.ZIndex = 4
@@ -94,11 +120,11 @@ locImg.ScaleType = Enum.ScaleType.Crop
 locImg.Image = ""
 locImg.ZIndex = 5
 locImg.Parent = thumbWrap
-Instance.new("UICorner", locImg).CornerRadius = UDim.new(0, 11)
+Instance.new("UICorner", locImg).CornerRadius = UDim.new(1, 0)
 
 local liveDot = Instance.new("Frame")
-liveDot.Size = UDim2.fromOffset(8, 8)
-liveDot.Position = UDim2.fromOffset(56, 14)
+liveDot.Size = UDim2.fromOffset(6, 6)
+liveDot.Position = Hub.MiniOnly and UDim2.fromOffset(44, 10) or UDim2.fromOffset(52, 13)
 liveDot.BackgroundColor3 = Color3.fromRGB(16, 245, 160)
 liveDot.BorderSizePixel = 0
 liveDot.ZIndex = 4
@@ -106,13 +132,13 @@ liveDot.Parent = header
 Instance.new("UICorner", liveDot).CornerRadius = UDim.new(1, 0)
 
 local locTitle = Instance.new("TextLabel")
-locTitle.Size = UDim2.new(1, -228, 0, 20)
-locTitle.Position = UDim2.fromOffset(68, 8)
+locTitle.Size = Hub.MiniOnly and UDim2.new(1, -150, 0, 17) or UDim2.new(1, -216, 0, 19)
+locTitle.Position = Hub.MiniOnly and UDim2.fromOffset(54, 4) or UDim2.fromOffset(62, 7)
 locTitle.BackgroundTransparency = 1
 locTitle.Font = Enum.Font.GothamBold
-locTitle.TextSize = 12
+locTitle.TextSize = Hub.MiniOnly and 11 or 12
 locTitle.TextXAlignment = Enum.TextXAlignment.Left
-locTitle.TextColor3 = Color3.fromRGB(244, 248, 252)
+locTitle.TextColor3 = Color3.fromRGB(246, 250, 255)
 locTitle.Text = "กำลังเชื่อมต่อ..."
 locTitle.TextTruncate = Enum.TextTruncate.AtEnd
 locTitle.ZIndex = 4
@@ -120,23 +146,23 @@ locTitle.Parent = header
 
 local waveBadge = Instance.new("Frame")
 waveBadge.AnchorPoint = Vector2.new(1, 0)
-waveBadge.Position = UDim2.new(1, -98, 0, 9)
-waveBadge.Size = UDim2.fromOffset(56, 18)
-waveBadge.BackgroundColor3 = Color3.fromRGB(16, 52, 42)
+waveBadge.Position = Hub.MiniOnly and UDim2.new(1, -38, 0, 5) or UDim2.new(1, -94, 0, 8)
+waveBadge.Size = UDim2.fromOffset(52, 16)
+waveBadge.BackgroundColor3 = Color3.fromRGB(14, 52, 42)
 waveBadge.BorderSizePixel = 0
 waveBadge.ZIndex = 4
 waveBadge.Parent = header
-Instance.new("UICorner", waveBadge).CornerRadius = UDim.new(0, 6)
+Instance.new("UICorner", waveBadge).CornerRadius = UDim.new(1, 0)
 local waveStroke = Instance.new("UIStroke", waveBadge)
 waveStroke.Color = Color3.fromRGB(16, 245, 160)
 waveStroke.Thickness = 1
-waveStroke.Transparency = 0.45
+waveStroke.Transparency = 0.4
 
 local waveTxt = Instance.new("TextLabel")
 waveTxt.Size = UDim2.fromScale(1, 1)
 waveTxt.BackgroundTransparency = 1
 waveTxt.Font = Enum.Font.GothamBold
-waveTxt.TextSize = 10
+waveTxt.TextSize = 9
 waveTxt.TextColor3 = Color3.fromRGB(16, 245, 160)
 waveTxt.Text = "LIVE"
 waveTxt.TextTruncate = Enum.TextTruncate.AtEnd
@@ -144,8 +170,8 @@ waveTxt.ZIndex = 5
 waveTxt.Parent = waveBadge
 
 local hudLiveSub = Instance.new("TextLabel")
-hudLiveSub.Size = UDim2.new(1, -158, 0, 18)
-hudLiveSub.Position = UDim2.fromOffset(56, 30)
+hudLiveSub.Size = Hub.MiniOnly and UDim2.new(1, -82, 0, 16) or UDim2.new(1, -148, 0, 17)
+hudLiveSub.Position = Hub.MiniOnly and UDim2.fromOffset(44, 22) or UDim2.fromOffset(52, 28)
 hudLiveSub.BackgroundTransparency = 1
 hudLiveSub.RichText = true
 hudLiveSub.Font = Enum.Font.GothamMedium
@@ -157,20 +183,21 @@ hudLiveSub.Text = "กำลังอ่านข้อมูล..."
 hudLiveSub.ZIndex = 4
 hudLiveSub.Parent = header
 
-local function pillIconBtn(label, xo, bgCol, txtCol, strokeCol, cb)
+local function pillIconBtn(label, xo, yo, px, bgCol, txtCol, strokeCol, cb)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(26, 26)
-	b.Position = UDim2.new(1, xo, 0, 15)
+	b.Size = UDim2.fromOffset(px, px)
+	b.Position = UDim2.new(1, xo, 0, yo)
 	b.BackgroundColor3 = bgCol
+	b.BackgroundTransparency = 0.15
 	b.Text = label
-	b.TextSize = 12
+	b.TextSize = px <= 24 and 11 or 12
 	b.Font = Enum.Font.GothamBold
 	b.TextColor3 = txtCol
 	b.AutoButtonColor = true
 	b.BorderSizePixel = 0
 	b.ZIndex = 6
 	b.Parent = header
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
 	local bs = Instance.new("UIStroke", b)
 	bs.Color = strokeCol
 	bs.Thickness = 1
@@ -179,7 +206,7 @@ local function pillIconBtn(label, xo, bgCol, txtCol, strokeCol, cb)
 	return b
 end
 
-local syncBtn = pillIconBtn("↻", -92, Color3.fromRGB(16, 48, 38), Color3.fromRGB(16, 245, 160), Color3.fromRGB(22, 168, 114), function()
+local syncBtn = pillIconBtn("↻", Hub.MiniOnly and -32 or -88, Hub.MiniOnly and 10 or 13, Hub.MiniOnly and 24 or 26, Color3.fromRGB(16, 48, 38), Color3.fromRGB(16, 245, 160), Color3.fromRGB(22, 168, 114), function()
 	Hub.HttpBlocked = false
 	Hub.FailNotified = false
 	Hub.SyncStatus = "กำลังซิงค์..."
@@ -187,239 +214,291 @@ local syncBtn = pillIconBtn("↻", -92, Color3.fromRGB(16, 48, 38), Color3.fromR
 	pcall(Hub.UpdateHud)
 	Hub.SyncToWeb(true, "manual")
 end)
-local expBtn
-local closeBtn = pillIconBtn("✕", -32, Color3.fromRGB(48, 22, 29), Color3.fromRGB(251, 113, 133), Color3.fromRGB(145, 48, 66), function()
-	Hub.Stop()
-end)
-
--- Expandable Drawer Container
-local drawer = Instance.new("Frame")
-drawer.Size = UDim2.new(1, 0, 1, -COLLAPSED_H)
-drawer.Position = UDim2.fromOffset(0, COLLAPSED_H)
-drawer.BackgroundTransparency = 1
-drawer.Visible = false
-drawer.ZIndex = 3
-drawer.Parent = main
-
-local divider = Instance.new("Frame")
-divider.Size = UDim2.new(1, -16, 0, 1)
-divider.Position = UDim2.fromOffset(8, 0)
-divider.BackgroundColor3 = Color3.fromRGB(32, 42, 58)
-divider.BorderSizePixel = 0
-divider.Parent = drawer
-
-local locCard = Instance.new("Frame")
-locCard.Size = UDim2.new(1, -16, 0, 42)
-locCard.Position = UDim2.fromOffset(8, 6)
-locCard.BackgroundColor3 = Color3.fromRGB(16, 22, 32)
-locCard.BorderSizePixel = 0
-locCard.Parent = drawer
-Instance.new("UICorner", locCard).CornerRadius = UDim.new(0, 10)
-local locCardStroke = Instance.new("UIStroke", locCard)
-locCardStroke.Color = Color3.fromRGB(32, 44, 62)
-locCardStroke.Thickness = 1
-
-local locSub = Instance.new("TextLabel")
-locSub.Size = UDim2.new(1, -18, 1, -6)
-locSub.Position = UDim2.fromOffset(9, 3)
-locSub.BackgroundTransparency = 1
-locSub.Font = Enum.Font.Gotham
-locSub.TextSize = 10
-locSub.TextWrapped = true
-locSub.TextXAlignment = Enum.TextXAlignment.Left
-locSub.TextColor3 = Color3.fromRGB(178, 194, 214)
-locSub.Text = "กำลังตรวจด่าน..."
-locSub.Parent = locCard
 
 Hub.LocImg = locImg
 Hub.LocTitle = locTitle
-Hub.LocSub = locSub
 
--- Segmented Pill Tabs
-local tabTrack = Instance.new("Frame")
-tabTrack.Size = UDim2.new(1, -16, 0, 30)
-tabTrack.Position = UDim2.fromOffset(8, 54)
-tabTrack.BackgroundColor3 = Color3.fromRGB(15, 20, 29)
-tabTrack.BorderSizePixel = 0
-tabTrack.Parent = drawer
-Instance.new("UICorner", tabTrack).CornerRadius = UDim.new(0, 10)
-local ttStroke = Instance.new("UIStroke", tabTrack)
-ttStroke.Color = Color3.fromRGB(30, 40, 56)
-ttStroke.Thickness = 1
-local tpad = Instance.new("UIPadding", tabTrack)
-tpad.PaddingTop = UDim.new(0, 3); tpad.PaddingBottom = UDim.new(0, 3)
-tpad.PaddingLeft = UDim.new(0, 3); tpad.PaddingRight = UDim.new(0, 3)
-local tbl = Instance.new("UIListLayout", tabTrack)
-tbl.FillDirection = Enum.FillDirection.Horizontal
-tbl.Padding = UDim.new(0, 4)
+local expBtn, closeBtn, drawer, footer, locSub, content, tabBtns, picBtn, ntBtn
+local applyHeaderMode
 
-local tabBtns = {}
-for _, def in ipairs({ { "level", "ด่านสด" }, { "reward", "จบด่าน" }, { "team", "ทีม 6" }, { "bag", "กระเป๋า" } }) do
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(0.25, -3, 1, 0)
-	b.BackgroundColor3 = Color3.fromRGB(22, 29, 42)
-	b.Text = def[2]
-	b.TextColor3 = Color3.fromRGB(185, 198, 216)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 11
-	b.BorderSizePixel = 0
-	b.Parent = tabTrack
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
-	b.MouseButton1Click:Connect(function() Hub.Tab = def[1]; pcall(Hub.Render) end)
-	tabBtns[def[1]] = b
-end
+if Hub.HasFullGui then
+	drawer = Instance.new("Frame")
+	drawer.Size = UDim2.new(1, 0, 1, -FULL_COLLAPSED_H)
+	drawer.Position = UDim2.fromOffset(0, FULL_COLLAPSED_H)
+	drawer.BackgroundTransparency = 1
+	drawer.Visible = false
+	drawer.ZIndex = 3
+	drawer.Parent = main
 
-local content = Instance.new("ScrollingFrame")
-content.Size = UDim2.new(1, -16, 1, -180)
-content.Position = UDim2.fromOffset(8, 90)
-content.BackgroundColor3 = Color3.fromRGB(14, 19, 27)
-content.BorderSizePixel = 0
-content.ScrollBarThickness = 4
-content.ScrollBarImageColor3 = Color3.fromRGB(52, 68, 94)
-content.CanvasSize = UDim2.new()
-content.AutomaticCanvasSize = Enum.AutomaticSize.Y
-content.Parent = drawer
-Instance.new("UICorner", content).CornerRadius = UDim.new(0, 10)
-local cStroke = Instance.new("UIStroke", content)
-cStroke.Color = Color3.fromRGB(28, 38, 52)
-cStroke.Thickness = 1
-local cl = Instance.new("UIListLayout", content)
-cl.Padding = UDim.new(0, 5)
-cl.SortOrder = Enum.SortOrder.LayoutOrder
-local cpad = Instance.new("UIPadding", content)
-cpad.PaddingTop = UDim.new(0, 6); cpad.PaddingLeft = UDim.new(0, 6)
-cpad.PaddingRight = UDim.new(0, 6); cpad.PaddingBottom = UDim.new(0, 6)
+	local divider = Instance.new("Frame")
+	divider.Size = UDim2.new(1, -16, 0, 1)
+	divider.Position = UDim2.fromOffset(8, 0)
+	divider.BackgroundColor3 = Color3.fromRGB(32, 42, 58)
+	divider.BorderSizePixel = 0
+	divider.Parent = drawer
 
--- Action Buttons
-local actRow = Instance.new("Frame")
-actRow.Size = UDim2.new(1, -16, 0, 52)
-actRow.Position = UDim2.new(0, 8, 1, -84)
-actRow.BackgroundTransparency = 1
-actRow.Parent = drawer
-local arl = Instance.new("UIListLayout", actRow)
-arl.FillDirection = Enum.FillDirection.Horizontal
-arl.Padding = UDim.new(0, 4)
-arl.Wraps = true
+	local locCard = Instance.new("Frame")
+	locCard.Size = UDim2.new(1, -16, 0, 42)
+	locCard.Position = UDim2.fromOffset(8, 6)
+	locCard.BackgroundColor3 = Color3.fromRGB(15, 21, 31)
+	locCard.BorderSizePixel = 0
+	locCard.Parent = drawer
+	Instance.new("UICorner", locCard).CornerRadius = UDim.new(0, 10)
+	local locCardStroke = Instance.new("UIStroke", locCard)
+	locCardStroke.Color = Color3.fromRGB(32, 44, 62)
+	locCardStroke.Thickness = 1
 
-local function act(label, w, col, cb)
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(w or 76, 24)
-	b.BackgroundColor3 = col or Color3.fromRGB(30, 38, 52)
-	b.Text = label
-	b.TextColor3 = Color3.fromRGB(235, 242, 250)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 10
-	b.BorderSizePixel = 0
-	b.Parent = actRow
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
-	b.MouseButton1Click:Connect(cb)
-	return b
-end
+	locSub = Instance.new("TextLabel")
+	locSub.Size = UDim2.new(1, -18, 1, -6)
+	locSub.Position = UDim2.fromOffset(9, 3)
+	locSub.BackgroundTransparency = 1
+	locSub.Font = Enum.Font.Gotham
+	locSub.TextSize = 10
+	locSub.TextWrapped = true
+	locSub.TextXAlignment = Enum.TextXAlignment.Left
+	locSub.TextColor3 = Color3.fromRGB(178, 194, 214)
+	locSub.Text = "กำลังตรวจด่าน..."
+	locSub.Parent = locCard
+	Hub.LocSub = locSub
 
-act("ซิงค์ทันที", 72, Color3.fromRGB(16, 152, 100), function()
-	Hub.HttpBlocked = false
-	Hub.FailNotified = false
-	Hub.SyncStatus = "กำลังซิงค์..."
-	pcall(Hub.UpdateLocation)
-	pcall(Hub.UpdateHud)
-	Hub.SyncToWeb(true, "manual")
-end)
-act("สแกนรูป", 68, Color3.fromRGB(22, 118, 148), function()
-	Hub.ScanAndUploadGameAssets(true)
-end)
-act("คัดลอกเว็บ", 78, Color3.fromRGB(36, 98, 168), function()
-	Hub.CopyForWeb()
-end)
-act("รีเฟรช", 62, Color3.fromRGB(40, 48, 66), function()
-	pcall(Hub.UpdateLocation)
-	Hub.InvalidatePics()
-	Hub.Team = Hub.ReadTeam()
-	pcall(Hub.ReadBag)
-	pcall(Hub.UpdateHud)
-	pcall(Hub.Render)
-	pcall(function()
-		Hub.Toast("info", "รีเฟรชข้อมูลแล้ว", tostring(Hub.Stage.name) .. " • ทีม " .. tostring(#Hub.TeamList) .. "/6", Color3.fromRGB(96, 180, 255), Hub.Stage.mapImg)
-	end)
-end)
-local picBtn
-picBtn = act("รูป: ภาพนิ่ง", 88, Color3.fromRGB(40, 48, 66), function()
-	Hub.Flags.Pic = (Hub.Flags.Pic == "photo") and "card" or "photo"
-	picBtn.Text = "รูป: " .. (Hub.Flags.Pic == "photo" and "ภาพนิ่ง" or "การ์ด 2D")
-	Hub.InvalidatePics()
-	Hub.PicMode = Hub.Flags.Pic
-	Hub.Tab = "team"
-	pcall(Hub.Render)
-end)
-local ntBtn
-ntBtn = act("แจ้งเตือน: เปิด", 92, Color3.fromRGB(40, 48, 66), function()
-	Hub.Flags.Notify = not Hub.Flags.Notify
-	ntBtn.Text = "แจ้งเตือน: " .. (Hub.Flags.Notify and "เปิด" or "ปิด")
-end)
-act("ล้างประวัติ", 78, Color3.fromRGB(108, 42, 52), function()
-	Hub.Rewards = {}
-	Hub.Totals = {}
-	Hub.PendingDrops = {}
-	Hub.Raw = {}
-	Hub.LastFinishRunId = nil
-	Hub.LastFinishAt = 0
-	Hub.LastFinishMeta = nil
-	pcall(Hub.Render)
-end)
+	-- Segmented Pill Tabs
+	local tabTrack = Instance.new("Frame")
+	tabTrack.Size = UDim2.new(1, -16, 0, 30)
+	tabTrack.Position = UDim2.fromOffset(8, 54)
+	tabTrack.BackgroundColor3 = Color3.fromRGB(14, 19, 28)
+	tabTrack.BorderSizePixel = 0
+	tabTrack.Parent = drawer
+	Instance.new("UICorner", tabTrack).CornerRadius = UDim.new(0, 10)
+	local ttStroke = Instance.new("UIStroke", tabTrack)
+	ttStroke.Color = Color3.fromRGB(30, 40, 56)
+	ttStroke.Thickness = 1
+	local tpad = Instance.new("UIPadding", tabTrack)
+	tpad.PaddingTop = UDim.new(0, 3); tpad.PaddingBottom = UDim.new(0, 3)
+	tpad.PaddingLeft = UDim.new(0, 3); tpad.PaddingRight = UDim.new(0, 3)
+	local tbl = Instance.new("UIListLayout", tabTrack)
+	tbl.FillDirection = Enum.FillDirection.Horizontal
+	tbl.Padding = UDim.new(0, 4)
 
-local footer = Instance.new("TextLabel")
-footer.Size = UDim2.new(1, -16, 0, 24)
-footer.Position = UDim2.new(0, 8, 1, -28)
-footer.BackgroundColor3 = Color3.fromRGB(15, 20, 29)
-footer.BorderSizePixel = 0
-footer.Font = Enum.Font.GothamMedium
-footer.TextSize = 10
-footer.TextTruncate = Enum.TextTruncate.AtEnd
-footer.TextColor3 = Color3.fromRGB(172, 188, 208)
-footer.Text = "v" .. SCRIPT_VERSION .. " • กำลังโหลด..."
-footer.Parent = drawer
-Instance.new("UICorner", footer).CornerRadius = UDim.new(0, 8)
-local fStroke = Instance.new("UIStroke", footer)
-fStroke.Color = Color3.fromRGB(28, 38, 52)
-fStroke.Thickness = 1
-
-function Hub.ToggleDrawer(forceState)
-	if not Hub.Running then return end
-	if type(forceState) == "boolean" then
-		Hub.HudExpanded = forceState
-	else
-		Hub.HudExpanded = not Hub.HudExpanded
+	tabBtns = {}
+	for _, def in ipairs({ { "level", "ด่านสด" }, { "reward", "จบด่าน" }, { "team", "ทีม 6" }, { "bag", "กระเป๋า" } }) do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(0.25, -3, 1, 0)
+		b.BackgroundColor3 = Color3.fromRGB(22, 29, 42)
+		b.Text = def[2]
+		b.TextColor3 = Color3.fromRGB(185, 198, 216)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 11
+		b.BorderSizePixel = 0
+		b.Parent = tabTrack
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+		b.MouseButton1Click:Connect(function() Hub.Tab = def[1]; pcall(Hub.Render) end)
+		tabBtns[def[1]] = b
 	end
-	if expBtn then expBtn.Text = Hub.HudExpanded and "▴" or "▾" end
-	local targetW = getHudWidth()
-	local targetH = Hub.HudExpanded and (COLLAPSED_H + getDrawerHeight()) or COLLAPSED_H
-	if Hub.HudExpanded then
-		drawer.Visible = true
+
+	content = Instance.new("ScrollingFrame")
+	content.Size = UDim2.new(1, -16, 1, -180)
+	content.Position = UDim2.fromOffset(8, 90)
+	content.BackgroundColor3 = Color3.fromRGB(13, 18, 26)
+	content.BorderSizePixel = 0
+	content.ScrollBarThickness = 4
+	content.ScrollBarImageColor3 = Color3.fromRGB(52, 68, 94)
+	content.CanvasSize = UDim2.new()
+	content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	content.Parent = drawer
+	Instance.new("UICorner", content).CornerRadius = UDim.new(0, 10)
+	local cStroke = Instance.new("UIStroke", content)
+	cStroke.Color = Color3.fromRGB(28, 38, 52)
+	cStroke.Thickness = 1
+	local cl = Instance.new("UIListLayout", content)
+	cl.Padding = UDim.new(0, 5)
+	cl.SortOrder = Enum.SortOrder.LayoutOrder
+	local cpad = Instance.new("UIPadding", content)
+	cpad.PaddingTop = UDim.new(0, 6); cpad.PaddingLeft = UDim.new(0, 6)
+	cpad.PaddingRight = UDim.new(0, 6); cpad.PaddingBottom = UDim.new(0, 6)
+
+	-- Action Buttons
+	local actRow = Instance.new("Frame")
+	actRow.Size = UDim2.new(1, -16, 0, 52)
+	actRow.Position = UDim2.new(0, 8, 1, -84)
+	actRow.BackgroundTransparency = 1
+	actRow.Parent = drawer
+	local arl = Instance.new("UIListLayout", actRow)
+	arl.FillDirection = Enum.FillDirection.Horizontal
+	arl.Padding = UDim.new(0, 4)
+	arl.Wraps = true
+
+	local function act(label, w, col, cb)
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(w or 68, 24)
+		b.BackgroundColor3 = col or Color3.fromRGB(30, 38, 52)
+		b.Text = label
+		b.TextColor3 = Color3.fromRGB(235, 242, 250)
+		b.Font = Enum.Font.GothamBold
+		b.TextSize = 10
+		b.BorderSizePixel = 0
+		b.Parent = actRow
+		Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+		b.MouseButton1Click:Connect(cb)
+		return b
+	end
+
+	act("ซิงค์ทันที", 66, Color3.fromRGB(16, 152, 100), function()
+		Hub.HttpBlocked = false
+		Hub.FailNotified = false
+		Hub.SyncStatus = "กำลังซิงค์..."
+		pcall(Hub.UpdateLocation)
+		pcall(Hub.UpdateHud)
+		Hub.SyncToWeb(true, "manual")
+	end)
+	act("สแกนรูป", 62, Color3.fromRGB(22, 118, 148), function()
+		Hub.ScanAndUploadGameAssets(true)
+	end)
+	act("คัดลอกเว็บ", 72, Color3.fromRGB(36, 98, 168), function()
+		Hub.CopyForWeb()
+	end)
+	act("รีเฟรช", 56, Color3.fromRGB(40, 48, 66), function()
+		pcall(Hub.UpdateLocation)
+		Hub.InvalidatePics()
+		Hub.Team = Hub.ReadTeam()
+		pcall(Hub.ReadBag)
+		pcall(Hub.UpdateHud)
 		pcall(Hub.Render)
-	end
-	pcall(function()
-		local tw = TweenService:Create(main, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-			Size = UDim2.fromOffset(targetW, targetH),
-		})
-		tw:Play()
-		if not Hub.HudExpanded then
-			task.delay(0.25, function()
-				if Hub.Running and not Hub.HudExpanded then drawer.Visible = false end
-			end)
-		end
+		pcall(function()
+			Hub.Toast("info", "รีเฟรชข้อมูลแล้ว", tostring(Hub.Stage.name) .. " • ทีม " .. tostring(#Hub.TeamList) .. "/6", Color3.fromRGB(96, 180, 255), Hub.Stage.mapImg)
+		end)
 	end)
-	pcall(Hub.UpdateToastAnchor)
+	picBtn = act("รูป: ภาพนิ่ง", 80, Color3.fromRGB(40, 48, 66), function()
+		Hub.Flags.Pic = (Hub.Flags.Pic == "photo") and "card" or "photo"
+		picBtn.Text = "รูป: " .. (Hub.Flags.Pic == "photo" and "ภาพนิ่ง" or "การ์ด 2D")
+		Hub.InvalidatePics()
+		Hub.PicMode = Hub.Flags.Pic
+		Hub.Tab = "team"
+		pcall(Hub.Render)
+	end)
+	ntBtn = act("แจ้งเตือน: เปิด", 84, Color3.fromRGB(40, 48, 66), function()
+		Hub.Flags.Notify = not Hub.Flags.Notify
+		ntBtn.Text = "แจ้งเตือน: " .. (Hub.Flags.Notify and "เปิด" or "ปิด")
+	end)
+	act("ล้างประวัติ", 68, Color3.fromRGB(108, 42, 52), function()
+		Hub.Rewards = {}
+		Hub.Totals = {}
+		Hub.PendingDrops = {}
+		Hub.Raw = {}
+		Hub.LastFinishRunId = nil
+		Hub.LastFinishAt = 0
+		Hub.LastFinishMeta = nil
+		pcall(Hub.Render)
+	end)
+	act("ปิดสคริปต์", 64, Color3.fromRGB(78, 28, 36), function()
+		Hub.Stop()
+	end)
+
+	footer = Instance.new("TextLabel")
+	footer.Size = UDim2.new(1, -16, 0, 24)
+	footer.Position = UDim2.new(0, 8, 1, -28)
+	footer.BackgroundColor3 = Color3.fromRGB(14, 19, 28)
+	footer.BorderSizePixel = 0
+	footer.Font = Enum.Font.GothamMedium
+	footer.TextSize = 10
+	footer.TextTruncate = Enum.TextTruncate.AtEnd
+	footer.TextColor3 = Color3.fromRGB(172, 188, 208)
+	footer.Text = "v" .. SCRIPT_VERSION .. " • กำลังโหลด..."
+	footer.Parent = drawer
+	Instance.new("UICorner", footer).CornerRadius = UDim.new(0, 8)
+	local fStroke = Instance.new("UIStroke", footer)
+	fStroke.Color = Color3.fromRGB(28, 38, 52)
+	fStroke.Thickness = 1
+
+	applyHeaderMode = function(isMini)
+		header.Size = UDim2.new(1, 0, 0, isMini and MINI_H or FULL_COLLAPSED_H)
+		thumbWrap.Size = isMini and UDim2.fromOffset(30, 30) or UDim2.fromOffset(36, 36)
+		thumbWrap.Position = isMini and UDim2.fromOffset(7, 7) or UDim2.fromOffset(8, 8)
+		liveDot.Position = isMini and UDim2.fromOffset(44, 10) or UDim2.fromOffset(52, 13)
+		locTitle.Size = isMini and UDim2.new(1, -150, 0, 17) or UDim2.new(1, -216, 0, 19)
+		locTitle.Position = isMini and UDim2.fromOffset(54, 4) or UDim2.fromOffset(62, 7)
+		locTitle.TextSize = isMini and 11 or 12
+		waveBadge.Position = isMini and UDim2.new(1, -38, 0, 5) or UDim2.new(1, -94, 0, 8)
+		hudLiveSub.Size = isMini and UDim2.new(1, -82, 0, 16) or UDim2.new(1, -148, 0, 17)
+		hudLiveSub.Position = isMini and UDim2.fromOffset(44, 22) or UDim2.fromOffset(52, 28)
+		syncBtn.Size = isMini and UDim2.fromOffset(24, 24) or UDim2.fromOffset(26, 26)
+		syncBtn.Position = isMini and UDim2.new(1, -32, 0, 10) or UDim2.new(1, -88, 0, 13)
+		if expBtn then expBtn.Visible = not isMini end
+		if closeBtn then closeBtn.Visible = not isMini end
+	end
+
+	function Hub.SetMiniMode(isMini)
+		if not Hub.Running then return end
+		Hub.MiniOnly = isMini == true
+		if Hub.MiniOnly then Hub.HudExpanded = false end
+		if expBtn then expBtn.Text = Hub.HudExpanded and "▴" or "▾" end
+		applyHeaderMode(Hub.MiniOnly)
+		if Hub.MiniOnly then
+			drawer.Visible = false
+		end
+		local targetW = getHudWidth()
+		local targetH = Hub.MiniOnly and MINI_H or (Hub.HudExpanded and (FULL_COLLAPSED_H + getDrawerHeight()) or FULL_COLLAPSED_H)
+		mainCorner.CornerRadius = UDim.new(0, (Hub.MiniOnly or not Hub.HudExpanded) and 22 or 16)
+		pcall(function()
+			TweenService:Create(main, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+				Size = UDim2.fromOffset(targetW, targetH),
+			}):Play()
+		end)
+		pcall(Hub.UpdateToastAnchor)
+	end
+
+	function Hub.ToggleDrawer(forceState)
+		if not Hub.Running then return end
+		if Hub.MiniOnly then
+			Hub.SetMiniMode(false)
+			return
+		end
+		if type(forceState) == "boolean" then
+			Hub.HudExpanded = forceState
+		else
+			Hub.HudExpanded = not Hub.HudExpanded
+		end
+		if expBtn then expBtn.Text = Hub.HudExpanded and "▴" or "▾" end
+		local targetW = getHudWidth()
+		local targetH = Hub.HudExpanded and (FULL_COLLAPSED_H + getDrawerHeight()) or FULL_COLLAPSED_H
+		mainCorner.CornerRadius = UDim.new(0, Hub.HudExpanded and 16 or 22)
+		if Hub.HudExpanded then
+			drawer.Visible = true
+			pcall(Hub.Render)
+		end
+		pcall(function()
+			local tw = TweenService:Create(main, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+				Size = UDim2.fromOffset(targetW, targetH),
+			})
+			tw:Play()
+			if not Hub.HudExpanded then
+				task.delay(0.25, function()
+					if Hub.Running and not Hub.HudExpanded then drawer.Visible = false end
+				end)
+			end
+		end)
+		pcall(Hub.UpdateToastAnchor)
+	end
+
+	expBtn = pillIconBtn("▾", -59, 13, 26, Color3.fromRGB(24, 32, 46), Color3.fromRGB(226, 232, 240), Color3.fromRGB(54, 68, 92), function()
+		Hub.ToggleDrawer()
+	end)
+	closeBtn = pillIconBtn("✕", -30, 13, 26, Color3.fromRGB(48, 22, 29), Color3.fromRGB(251, 113, 133), Color3.fromRGB(145, 48, 66), function()
+		Hub.SetMiniMode(true)
+	end)
+else
+	function Hub.SetMiniMode() end
+	function Hub.ToggleDrawer() end
+	function Hub.InvalidatePics() end
+	function Hub.Render() pcall(Hub.UpdateHud) end
 end
 
-expBtn = pillIconBtn("▾", -62, Color3.fromRGB(26, 34, 48), Color3.fromRGB(226, 232, 240), Color3.fromRGB(54, 68, 92), function()
-	Hub.ToggleDrawer()
-end)
-
--- Smooth Drag (mouse + touch) + Tap-to-Expand on pill header
+-- Smooth Drag (mouse + touch) + Tap action on capsule
 do
 	local dragging, moved, sp, si = false, false, nil, nil
 	conn(header.InputBegan:Connect(function(i)
 		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-			local btnCutoff = main.AbsolutePosition.X + main.AbsoluteSize.X - 96
+			local rightPad = Hub.MiniOnly and 36 or 94
+			local btnCutoff = main.AbsolutePosition.X + main.AbsoluteSize.X - rightPad
 			if i.Position.X >= btnCutoff then return end
 			dragging = true; moved = false; sp = i.Position; si = main.Position
 		end
@@ -439,7 +518,16 @@ do
 		if dragging and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
 			dragging = false
 			if not moved then
-				Hub.ToggleDrawer()
+				if Hub.HasFullGui then
+					if Hub.MiniOnly then
+						Hub.SetMiniMode(false)
+					else
+						Hub.ToggleDrawer()
+					end
+				else
+					pcall(Hub.UpdateLocation)
+					pcall(Hub.UpdateHud)
+				end
 			end
 		end
 	end))
@@ -451,8 +539,11 @@ local function bindViewportResize()
 	conn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
 		if not Hub.Running then return end
 		local targetW = getHudWidth()
-		local targetH = Hub.HudExpanded and (COLLAPSED_H + getDrawerHeight()) or COLLAPSED_H
+		local targetH = Hub.MiniOnly and MINI_H or (Hub.HudExpanded and (FULL_COLLAPSED_H + getDrawerHeight()) or FULL_COLLAPSED_H)
 		main.Size = UDim2.fromOffset(targetW, targetH)
+		if not Hub.HudDragged then
+			main.Position = UDim2.new(0.5, 0, 0, getTopOffsetY())
+		end
 		pcall(Hub.UpdateToastAnchor)
 	end))
 end
@@ -469,17 +560,18 @@ function Hub.UpdateHud()
 	elseif Hub.HttpBlocked then
 		stateCol = Color3.fromRGB(251, 146, 60); stateHex = "#FB923C"; badgeText = "LOCKED"; badgeBg = Color3.fromRGB(56, 34, 18)
 	elseif Hub.SyncInFlight then
-		stateCol = Color3.fromRGB(250, 204, 21); stateHex = "#FACC15"; badgeText = "SYNC..."; badgeBg = Color3.fromRGB(52, 44, 16)
+		stateCol = Color3.fromRGB(250, 204, 21); stateHex = "#FACC15"; badgeText = "SYNC"; badgeBg = Color3.fromRGB(52, 44, 16)
 	elseif st.inLobby then
-		stateCol = Color3.fromRGB(96, 180, 255); stateHex = "#60B4FF"; badgeText = "LOBBY"; badgeBg = Color3.fromRGB(18, 38, 62)
+		stateCol = Color3.fromRGB(96, 180, 255); stateHex = "#60B4FF"; badgeText = "LOBBY"; badgeBg = Color3.fromRGB(16, 38, 64)
 	else
 		stateCol = Color3.fromRGB(16, 245, 160); stateHex = "#10F5A0"
 		local wv = tonumber(st.wave) or 0
 		badgeText = st.isLastWave and ("W." .. tostring(wv) .. " MAX") or ("W." .. tostring(wv))
-		badgeBg = Color3.fromRGB(14, 50, 40)
+		badgeBg = Color3.fromRGB(14, 52, 42)
 	end
 
 	mstroke.Color = stateCol
+	thumbStroke.Color = stateCol
 	liveDot.BackgroundColor3 = stateCol
 	liveDot.BackgroundTransparency = (math.floor(os.clock() * 2) % 2 == 0) and 0 or 0.45
 	waveBadge.BackgroundColor3 = badgeBg
@@ -488,7 +580,7 @@ function Hub.UpdateHud()
 	waveTxt.Text = badgeText
 
 	if st.inLobby then
-		locTitle.Text = "ล็อบบี้ • เตรียมพร้อม"
+		locTitle.Text = "ล็อบบี้ • พร้อมซิงค์"
 		locImg.Image = st.mapImg or ""
 		thumbFallback.Text = "2K"
 	else
@@ -506,7 +598,7 @@ function Hub.UpdateHud()
 	if Hub.Disconnected then
 		rightPart = "<font color=\\"#FB7185\\">หลุดเกม</font>"
 	elseif Hub.SyncInFlight then
-		rightPart = "<font color=\\"#FACC15\\">กำลังส่ง...</font>"
+		rightPart = "<font color=\\"#FACC15\\">กำลังส่ง</font>"
 	elseif Hub.FailStreak and Hub.FailStreak > 0 and not Hub.SyncOk then
 		rightPart = "<font color=\\"#FB923C\\">ลองใหม่</font>"
 	else
@@ -516,13 +608,19 @@ function Hub.UpdateHud()
 		"<font color=\\"#67E8F9\\">◆ %s</font>  <font color=\\"#FCD34D\\">● %s</font>%s  <font color=\\"#CBD5E1\\">ทีม %d/6</font>  <font color=\\"#64748B\\">•</font>  %s",
 		gems, gold, resPart, teamN, rightPart
 	)
-	local assetSuffix = (Hub.AssetStatus and Hub.AssetStatus ~= "") and (" • " .. tostring(Hub.AssetStatus)) or ""
-	footer.Text = string.format("Lv.%s • v%s • %s%s",
-		tostring(Hub.PlayerLevel or "?"),
-		SCRIPT_VERSION,
-		tostring(Hub.SyncStatus or "..."),
-		assetSuffix)
+	if footer then
+		local assetSuffix = (Hub.AssetStatus and Hub.AssetStatus ~= "") and (" • " .. tostring(Hub.AssetStatus)) or ""
+		footer.Text = string.format("Lv.%s • v%s • %s%s",
+			tostring(Hub.PlayerLevel or "?"),
+			SCRIPT_VERSION,
+			tostring(Hub.SyncStatus or "..."),
+			assetSuffix)
+	end
 end
+`;
+
+  const fullGuiHelpers = showInGameGui
+    ? `
 
 ------------------------------------------------------------------
 -- THUMBS & TEAM PORTRAITS (ภาพนิ่งแคช / การ์ด 2D)
@@ -906,11 +1004,9 @@ end
 pcall(Hub.UpdateToastAnchor)
 `
     : `
-Hub.ShowGui = false
-function Hub.InvalidatePics() end
-function Hub.Render() end
-function Hub.UpdateHud() end
+pcall(Hub.UpdateToastAnchor)
 `;
+  const combinedGuiSection = guiSection + fullGuiHelpers;
 
   return `-- ============================================================
 -- 2K | Anime Adventures — Web Auto-Sync v${SCRIPT_VERSION} (Real-Event Engine v10)
@@ -3837,10 +3933,27 @@ local function shortNum(n)
 	if n >= 10000 then return string.format("%.1fK", n / 1000) end
 	return tostring(math.floor(n))
 end
-local function getHudWidth()
+local function getTopOffsetY()
 	local cam = workspace.CurrentCamera
 	local vpX = cam and cam.ViewportSize.X or 1280
-	return math.max(328, math.min(432, math.floor(vpX - 24)))
+	return (vpX < 560) and 54 or 8
+end
+local function getMiniWidth()
+	local cam = workspace.CurrentCamera
+	local vpX = cam and cam.ViewportSize.X or 1280
+	if vpX >= 620 then
+		return math.max(308, math.min(358, math.floor(vpX - 270)))
+	end
+	return math.max(280, math.min(340, math.floor(vpX - 20)))
+end
+local function getHudWidth()
+	if Hub.MiniOnly then return getMiniWidth() end
+	local cam = workspace.CurrentCamera
+	local vpX = cam and cam.ViewportSize.X or 1280
+	if vpX >= 640 then
+		return math.max(336, math.min(410, math.floor(vpX - 260)))
+	end
+	return math.max(310, math.min(370, math.floor(vpX - 20)))
 end
 local function getDrawerHeight()
 	local cam = workspace.CurrentCamera
@@ -3852,14 +3965,14 @@ local toastGui = Instance.new("ScreenGui")
 toastGui.Name = "2K_RewardToasts"
 toastGui.ResetOnSpawn = false
 toastGui.DisplayOrder = 95
-toastGui.IgnoreGuiInset = false
+toastGui.IgnoreGuiInset = true
 pcall(function() toastGui.Parent = (gethui and gethui()) or PG end)
 if not toastGui.Parent then toastGui.Parent = PG end
 
 local toastHolder = Instance.new("Frame")
 toastHolder.AnchorPoint = Vector2.new(0.5, 0)
-toastHolder.Size = UDim2.new(0, math.max(300, math.min(376, getHudWidth() - 18)), 0, 220)
-toastHolder.Position = UDim2.new(0.5, 0, 0, 10)
+toastHolder.Size = UDim2.new(0, math.max(296, math.min(350, getMiniWidth())), 0, 220)
+toastHolder.Position = UDim2.new(0.5, 0, 0, getTopOffsetY() + 54)
 toastHolder.BackgroundTransparency = 1
 toastHolder.Parent = toastGui
 local tlist = Instance.new("UIListLayout", toastHolder)
@@ -3871,10 +3984,11 @@ tlist.HorizontalAlignment = Enum.HorizontalAlignment.Center
 local toastOrder = 0
 function Hub.UpdateToastAnchor()
 	if not toastHolder or not toastHolder.Parent then return end
-	local w = math.max(300, math.min(376, getHudWidth() - 18))
-	local topY = 10
-	if Hub.ShowGui and Hub.MainFrame and Hub.MainFrame.Parent and not Hub.HudDragged then
-		topY = Hub.MainFrame.Position.Y.Offset + 56 + 8
+	local w = math.max(296, math.min(352, getMiniWidth()))
+	local topY = getTopOffsetY() + 8
+	if Hub.MainFrame and Hub.MainFrame.Parent and not Hub.HudDragged then
+		local barH = Hub.MiniOnly and 44 or 52
+		topY = Hub.MainFrame.Position.Y.Offset + barH + 8
 	end
 	toastHolder.Size = UDim2.new(0, w, 0, 220)
 	pcall(function()
@@ -4022,7 +4136,7 @@ function Hub.Toast(_kind, title, sub, col, img)
 		pcall(function() f:Destroy() end)
 	end)
 end
-${guiSection}
+${combinedGuiSection}
 function Hub.Stop()
 	Hub.Running = false
 	for _, c in ipairs(Hub.Conns) do pcall(function() c:Disconnect() end) end
