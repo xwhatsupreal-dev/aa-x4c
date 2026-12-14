@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.7';
-export const SCRIPT_UPDATED_AT = '6 ธ.ค. 2569 · 02:50 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.8';
+export const SCRIPT_UPDATED_AT = '14 ธ.ค. 2569 · 10:10 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,15 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.8',
+    updatedAt: '14 ธ.ค. 2569 · 10:10 น. (เวลาไทย)',
+    highlights: [
+      'ออกแบบหน้าต่างสคริปต์ในเกมใหม่สไตล์ Dynamic HUD ไว้กลางจอด้านบน พร้อมปุ่มกาง/พับหน้าต่างแบบสมูท รองรับทั้งมือถือและคอม',
+      'แสดงข้อมูลสดแบบเรียลไทม์ทุก 1 วินาที (สถานะด่าน, Wave ปัจจุบัน, เพชร/ทอง, จำนวนทีม, เวลาไทย และจุดไฟสถานะซิงค์) พร้อมอัปเดตทันทีที่ Wave เปลี่ยน',
+      'ปรับดีไซน์การแจ้งเตือน (Toast) ให้อยู่กลางจอด้านบนใต้แถบ HUD พร้อมแอนิเมชันลื่นไหลและแถบสีตามระดับความหายาก',
+    ],
+  },
   {
     version: '2.9.7',
     updatedAt: '6 ธ.ค. 2569 · 02:50 น. (เวลาไทย)',
