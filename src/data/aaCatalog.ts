@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.9';
-export const SCRIPT_UPDATED_AT = '14 ธ.ค. 2569 · 10:45 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.10';
+export const SCRIPT_UPDATED_AT = '15 ธ.ค. 2569 · 06:00 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,14 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.10',
+    updatedAt: '15 ธ.ค. 2569 · 06:00 น. (เวลาไทย)',
+    highlights: [
+      'แก้ไขโหมด "ปิด GUI" ให้ซ่อนหน้าต่างและแถบทั้งหมดออกถาวร ไม่แสดงแถบมินิค้างบนหน้าจอตลอดเวลาอีกต่อไป (เหลือเพียงแถบแจ้งเตือนชั่วคราวตรงกลางจอบนสุดตอนเริ่ม/จบด่านแล้วจางหายอัตโนมัติ)',
+      'ปรับตำแหน่งแถบแจ้งเตือนเมื่อปิด GUI ให้อยู่ชิดขอบบนตรงกลางจอพอดี (IgnoreGuiInset) และรองรับการหมุนจออัตโนมัติ',
+    ],
+  },
   {
     version: '2.9.9',
     updatedAt: '14 ธ.ค. 2569 · 10:45 น. (เวลาไทย)',

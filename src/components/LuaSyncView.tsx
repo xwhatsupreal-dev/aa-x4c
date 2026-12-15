@@ -718,7 +718,7 @@ export function LuaSyncView({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <label
-              title="ถ้าติ๊กออก จะซ่อนหน้าต่างใหญ่และแสดงเป็นแถบมินิเรียลไทม์ค้างไว้ตรงกลางจอบนสุดแทน"
+              title="ถ้าติ๊กออก จะไม่แสดงหน้าต่างหรือแถบ GUI ค้างบนจอ (ซิงค์เบื้องหลังเงียบๆ และแสดงเฉพาะแจ้งเตือนชั่วคราวตรงกลางจอบนสุด)"
               className="inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-xl bg-[#050709] border border-white/[0.10] text-zinc-300 cursor-pointer select-none"
             >
               <input
@@ -727,7 +727,7 @@ export function LuaSyncView({
                 onChange={(e) => setShowInGameGui(e.target.checked)}
                 className="accent-[#10F5A0] rounded"
               />
-              <span>{showInGameGui ? 'แสดง GUI ในเกม' : 'ปิด GUI (แถบมินิบนสุด)'}</span>
+              <span>{showInGameGui ? 'แสดง GUI ในเกม' : 'ปิด GUI (ไม่ขึ้นค้าง)'}</span>
             </label>
 
             <select
