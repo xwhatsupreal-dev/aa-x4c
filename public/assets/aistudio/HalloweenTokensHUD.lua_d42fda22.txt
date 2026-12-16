@@ -1,0 +1,235 @@
+--[[
+    2K | Anime Adventures — Halloween Token HUD
+    โชว์จำนวน token/กล่องสุ่มฮาโลวีน + reroll tokens แบบเรียลไทม์
+    อ่านจาก Players.LocalPlayer._stats และ profile table ใน getgc(true)
+
+    วิธีใช้: รันใน Executor ได้เลย (ไม่ต้องมี loader)
+    ปิด HUD: กดปุ่ม X มุมขวาบน / getgenv().HalloweenHUD:Destroy()
+]]
+
+if getgenv().HalloweenHUD then pcall(function() getgenv().HalloweenHUD:Destroy() end) end
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local LP = Players.LocalPlayer
+local parentGui = (gethui and gethui()) or game:GetService("CoreGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "HalloweenHUD"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 600
+gui.Parent = parentGui
+getgenv().HalloweenHUD = gui
+
+local frame = Instance.new("Frame")
+frame.Name = "Main"
+frame.AnchorPoint = Vector2.new(1, 0)
+frame.Position = UDim2.new(1, -12, 0, 70)
+frame.Size = UDim2.new(0, 248, 0, 0)
+frame.AutomaticSize = Enum.AutomaticSize.Y
+frame.BackgroundColor3 = Color3.fromRGB(20, 16, 26)
+frame.BackgroundTransparency = 0.05
+frame.BorderSizePixel = 0
+frame.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = frame
+
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 1.4
+stroke.Color = Color3.fromRGB(255, 138, 30)
+stroke.Transparency = 0.25
+stroke.Parent = frame
+
+local grad = Instance.new("UIGradient")
+grad.Color = ColorSequence.new(Color3.fromRGB(255, 138, 30), Color3.fromRGB(150, 60, 220))
+grad.Rotation = 35
+grad.Parent = stroke
+
+-- ===== title bar =====
+local bar = Instance.new("Frame")
+bar.Name = "Bar"
+bar.Size = UDim2.new(1, 0, 0, 32)
+bar.BackgroundTransparency = 1
+bar.Parent = frame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -34, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.TextColor3 = Color3.fromRGB(255, 176, 84)
+title.Text = "🎃 TOKEN สุ่ม HALLOWEEN"
+title.Parent = bar
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.new(0, 24, 0, 24)
+close.Position = UDim2.new(1, -28, 0, 4)
+close.BackgroundColor3 = Color3.fromRGB(60, 30, 40)
+close.BorderSizePixel = 0
+close.Font = Enum.Font.GothamBold
+close.TextSize = 14
+close.TextColor3 = Color3.fromRGB(255, 120, 120)
+close.Text = "X"
+close.AutoButtonColor = true
+close.Parent = bar
+local cc = Instance.new("UICorner")
+cc.CornerRadius = UDim.new(0, 6)
+cc.Parent = close
+close.MouseButton1Click:Connect(function()
+    gui:Destroy()
+    getgenv().HalloweenHUD = nil
+end)
+
+-- ===== body =====
+local body = Instance.new("Frame")
+body.Name = "Body"
+body.Size = UDim2.new(1, -16, 0, 0)
+body.Position = UDim2.new(0, 8, 0, 34)
+body.BackgroundTransparency = 1
+body.AutomaticSize = Enum.AutomaticSize.Y
+body.Parent = frame
+local lay = Instance.new("UIListLayout")
+lay.Padding = UDim.new(0, 3)
+lay.SortOrder = Enum.SortOrder.LayoutOrder
+lay.Parent = body
+
+-- ===== data sources =====
+local function findProfile()
+    for _, v in ipairs(getgc(true)) do
+        if type(v) == "table" and rawget(v, "gold_amount") and rawget(v, "inventory") then
+            return v
+        end
+    end
+    return nil
+end
+
+local function stat(name)
+    local s = LP:FindFirstChild("_stats")
+    if s then
+        local v = s:FindFirstChild(name)
+        if v and v:IsA("ValueBase") then return v.Value end
+    end
+    return nil
+end
+
+local function collect()
+    local rows = {}
+    local prof = findProfile()
+    local res = prof and rawget(prof, "resources") or {}
+    local inv = prof and rawget(prof, "inventory") or {}
+    local ni = type(inv) == "table" and rawget(inv, "normal_items") or {}
+
+    -- 🍬 token หลักของอีเวนต์ฮาโลวีน
+    local candy = res["HalloweenCandies"] or stat("_resourceHalloweenCandies") or 0
+    table.insert(rows, { "🍬 Halloween Candies", candy, candy > 0 and Color3.fromRGB(255, 170, 70) or Color3.fromRGB(150, 145, 160) })
+
+    -- 🎁 capsule / กล่องสุ่มที่เกี่ยวกับฮาโลวีน
+    local capNames, capTotal = {}, 0
+    for k, n in pairs(ni) do
+        local lk = string.lower(tostring(k))
+        if string.find(lk, "capsule", 1, true) or string.find(lk, "halloween", 1, true)
+            or string.find(lk, "spooky", 1, true) or string.find(lk, "phantom", 1, true)
+            or string.find(lk, "candy", 1, true) then
+            capTotal += (typeof(n) == "number" and n) or 1
+            table.insert(capNames, tostring(k) .. " x" .. tostring(n))
+        end
+    end
+    table.insert(rows, { "🎁 Capsule / กล่องสุ่ม", capTotal, capTotal > 0 and Color3.fromRGB(255, 220, 120) or Color3.fromRGB(150, 145, 160) })
+    for _, kn in ipairs(capNames) do
+        table.insert(rows, { "   └ " .. kn, nil, Color3.fromRGB(180, 175, 195) })
+    end
+
+    -- token ประเภทอื่น
+    table.insert(rows, { "🎲 Trait Reroll", (prof and rawget(prof, "trait_reroll_tokens")) or 0, Color3.fromRGB(190, 190, 210) })
+    table.insert(rows, { "🌀 Curse Reroll", (prof and rawget(prof, "curse_reroll_tokens")) or 0, Color3.fromRGB(190, 190, 210) })
+    table.insert(rows, { "♻ Stat Reroll (item)", ni["reroll_stat_all"] or 0, Color3.fromRGB(190, 190, 210) })
+    table.insert(rows, { "🌴 Summer Pearls", res["SummerPearls"] or 0, Color3.fromRGB(140, 200, 255) })
+    table.insert(rows, { "⭐ Holiday Stars", res["HolidayStars"] or 0, Color3.fromRGB(150, 230, 190) })
+    return rows, candy
+end
+
+local function refresh()
+    for _, ch in ipairs(body:GetChildren()) do
+        if ch:IsA("Frame") or ch:IsA("TextLabel") then ch:Destroy() end
+    end
+    local rows = collect()
+    for _, r in ipairs(rows) do
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 20)
+        row.BackgroundTransparency = 1
+        row.Parent = body
+
+        local nameL = Instance.new("TextLabel")
+        nameL.Size = UDim2.new(0, 168, 1, 0)
+        nameL.BackgroundTransparency = 1
+        nameL.Font = Enum.Font.GothamMedium
+        nameL.TextSize = 13
+        nameL.TextXAlignment = Enum.TextXAlignment.Left
+        nameL.TextColor3 = Color3.fromRGB(215, 210, 225)
+        nameL.Text = r[1]
+        nameL.TextTruncate = Enum.TextTruncate.AtEnd
+        nameL.Parent = row
+
+        if r[2] ~= nil then
+            local val = Instance.new("TextLabel")
+            val.Size = UDim2.new(0, 62, 1, 0)
+            val.Position = UDim2.new(1, -62, 0, 0)
+            val.BackgroundTransparency = 1
+            val.Font = Enum.Font.GothamBold
+            val.TextSize = 14
+            val.TextXAlignment = Enum.TextXAlignment.Right
+            val.TextColor3 = r[3]
+            val.Text = tostring(r[2])
+            val.Parent = row
+        end
+    end
+    local tail = Instance.new("TextLabel")
+    tail.Size = UDim2.new(1, 0, 0, 16)
+    tail.BackgroundTransparency = 1
+    tail.Font = Enum.Font.Gotham
+    tail.TextSize = 11
+    tail.TextColor3 = Color3.fromRGB(120, 115, 135)
+    tail.TextXAlignment = Enum.TextXAlignment.Left
+    tail.Text = "อัปเดต: " .. os.date("%H:%M:%S")
+    tail.Parent = body
+end
+
+-- ===== drag (mouse + touch) =====
+local dragging, dragStart, startPos
+local function setDrag(on)
+    dragging = on
+    if on then
+        dragStart = UIS:GetMouseLocation()
+        startPos = frame.Position
+    end
+end
+bar.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        setDrag(true)
+    end
+end)
+bar.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        setDrag(false)
+    end
+end)
+UIS.InputChanged:Connect(function(i)
+    if not dragging then return end
+    if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+        local d = UIS:GetMouseLocation() - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+
+refresh()
+task.spawn(function()
+    while gui and gui.Parent do
+        pcall(refresh)
+        task.wait(2)
+    end
+end)

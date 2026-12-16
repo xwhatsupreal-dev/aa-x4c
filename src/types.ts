@@ -29,6 +29,7 @@ export interface CurrencyIcons {
   gold?: string;
   gems?: string;
   summerPearls?: string;
+  halloweenCandies?: string;
   traitReroll?: string;
 }
 
@@ -43,6 +44,7 @@ export interface ExtraStats {
   playerXp?: number;
   resource?: number;
   summerPearls?: number;
+  halloweenCandies?: number;
   trophies?: number;
   rebirthTokens?: number;
   behelitXp?: number;

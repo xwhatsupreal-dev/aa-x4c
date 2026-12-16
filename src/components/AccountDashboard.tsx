@@ -180,6 +180,9 @@ function resolveCurrencyIconId(
   if (hay.includes('pearl') || hay.includes('summer')) {
     return currencyIcons?.summerPearls;
   }
+  if (hay.includes('halloween') || hay.includes('cand')) {
+    return currencyIcons?.halloweenCandies;
+  }
   if (hay.includes('gold')) {
     return currencyIcons?.gold || DEFAULT_GOLD_ICON_ID;
   }
@@ -401,6 +404,18 @@ export function AccountDashboard({
       }
     }
     return ex.resource ?? 0;
+  }, [account.extraStats]);
+
+  const halloweenCandiesVal = useMemo(() => {
+    const ex = account.extraStats;
+    if (!ex) return 0;
+    if (typeof ex.halloweenCandies === 'number') return ex.halloweenCandies;
+    if (ex.eventResources) {
+      for (const [k, v] of Object.entries(ex.eventResources)) {
+        if (/halloween|cand/i.test(k) && typeof v === 'number') return v;
+      }
+    }
+    return 0;
   }, [account.extraStats]);
 
   const rerollSummary = useMemo(() => {
@@ -751,7 +766,7 @@ export function AccountDashboard({
   const handleCopyTradeSummary = async () => {
     const lines: string[] = [
       `=== เช็คของ Anime Adventures: ${account.displayName} (@${account.username}) ===`,
-      `Gold: ${formatNumber(account.gold)} | Gems: ${formatNumber(account.gems)} | Summer Pearls: ${formatNumber(summerPearlsVal)} | Reroll Token: ${formatNumber(rerollSummary.traitTokens)} | Star Remnant: ${formatNumber(rerollSummary.starRemnants)} | Remnant (Ltd): ${formatNumber(rerollSummary.starRemnantsLimited)}${rerollSummary.curseTokens > 0 ? ` | Curse Reroll: ${formatNumber(rerollSummary.curseTokens)}` : ''}${account.level ? ` | Lv.${account.level}` : ''}`,
+      `${account.level ? `Lv.${account.level} | ` : ''}Halloween Token: ${formatNumber(halloweenCandiesVal)} | Gold: ${formatNumber(account.gold)} | Gems: ${formatNumber(account.gems)} | Summer Pearls: ${formatNumber(summerPearlsVal)} | Reroll Token: ${formatNumber(rerollSummary.traitTokens)} | Star Remnant: ${formatNumber(rerollSummary.starRemnants)} | Remnant (Ltd): ${formatNumber(rerollSummary.starRemnantsLimited)}${rerollSummary.curseTokens > 0 ? ` | Curse Reroll: ${formatNumber(rerollSummary.curseTokens)}` : ''}`,
       '',
       `[ทีม 6 ตัว]`,
       ...account.equipped.map((u, i) => {
@@ -1065,10 +1080,10 @@ export function AccountDashboard({
           </div>
         </div>
 
-        {/* 3-Column Divided Stat Grid (Level / Gems / Gold with real in-game icons) */}
-        <div className="grid grid-cols-3 divide-x divide-white/[0.08] border-t border-white/[0.08]">
-          <div className="min-w-0 px-3.5 py-3.5 first:pl-5">
-            <span className="flex items-center gap-1 text-xs text-zinc-400">
+        {/* 2x2 Divided Stat Grid (Level -> Halloween Token -> Gems -> Gold with real in-game icons) */}
+        <div className="grid grid-cols-2 border-t border-white/[0.08]">
+          <div className="min-w-0 px-5 py-3.5 border-r border-b border-white/[0.08]">
+            <span className="flex items-center gap-1.5 text-xs text-zinc-400">
               <Trophy size={12} className="shrink-0 text-zinc-500" />
               <span className="truncate">เลเวล</span>
             </span>
@@ -1080,7 +1095,30 @@ export function AccountDashboard({
             </span>
           </div>
 
-          <div className="min-w-0 px-3.5 py-3.5">
+          <div
+            className="min-w-0 px-5 py-3.5 border-b border-white/[0.08]"
+            title={`${formatNumber(halloweenCandiesVal)} Halloween Candies`}
+          >
+            <span className="flex items-center gap-1.5 text-xs text-zinc-400">
+              <span className="w-4 h-4 shrink-0 flex items-center justify-center">
+                <RobloxAssetThumb
+                  kind="currency"
+                  name="Halloween Candies"
+                  itemId="halloween_candies"
+                  assetId={account.currencyIcons?.halloweenCandies}
+                  alt="Halloween Token"
+                  className="w-4 h-4 object-contain"
+                  fallback={<Sparkles size={13} className="shrink-0 text-orange-400" />}
+                />
+              </span>
+              <span className="truncate">Halloween Token</span>
+            </span>
+            <span className="mt-1 block truncate text-base font-bold font-mono tabular-nums text-orange-300">
+              {formatCompact(halloweenCandiesVal)}
+            </span>
+          </div>
+
+          <div className="min-w-0 px-5 py-3.5 border-r border-white/[0.08]">
             <span className="flex items-center gap-1.5 text-xs text-zinc-400">
               <span className="w-4 h-4 shrink-0 flex items-center justify-center">
                 <RobloxAssetThumb
@@ -1103,7 +1141,7 @@ export function AccountDashboard({
             </span>
           </div>
 
-          <div className="min-w-0 px-3.5 py-3.5 last:pr-5">
+          <div className="min-w-0 px-5 py-3.5">
             <span className="flex items-center gap-1.5 text-xs text-zinc-400">
               <span className="w-4 h-4 shrink-0 flex items-center justify-center">
                 <RobloxAssetThumb

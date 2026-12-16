@@ -581,8 +581,10 @@ function Hub.UpdateHud()
 	local gems = shortNum(stats.gem_amount or 0)
 	local gold = shortNum(stats.gold_amount or 0)
 	local pearls = safeNum(stats.summer_pearls or stats.resource or 0)
+	local candies = safeNum(stats.halloween_candies or (stats._res and stats._res.HalloweenCandies) or 0)
 	local teamN = #(Hub.TeamList or {})
 	local resPart = pearls > 0 and ("  <font color=\\"#F472B6\\">✦ " .. shortNum(pearls) .. "</font>") or ""
+	local candyPart = candies > 0 and ("  <font color=\\"#FB923C\\">🎃 " .. shortNum(candies) .. "</font>") or ""
 	local rightPart
 	if Hub.Disconnected then
 		rightPart = "<font color=\\"#FB7185\\">หลุดเกม</font>"
@@ -594,13 +596,14 @@ function Hub.UpdateHud()
 		rightPart = "<font color=\\"" .. stateHex .. "\\">" .. clock() .. "</font>"
 	end
 	hudLiveSub.Text = string.format(
-		"<font color=\\"#67E8F9\\">◆ %s</font>  <font color=\\"#FCD34D\\">● %s</font>%s  <font color=\\"#CBD5E1\\">ทีม %d/6</font>  <font color=\\"#64748B\\">•</font>  %s",
-		gems, gold, resPart, teamN, rightPart
+		"<font color=\\"#67E8F9\\">◆ %s</font>  <font color=\\"#FCD34D\\">● %s</font>%s%s  <font color=\\"#CBD5E1\\">ทีม %d/6</font>  <font color=\\"#64748B\\">•</font>  %s",
+		gems, gold, candyPart, resPart, teamN, rightPart
 	)
 	if footer then
 		local assetSuffix = (Hub.AssetStatus and Hub.AssetStatus ~= "") and (" • " .. tostring(Hub.AssetStatus)) or ""
-		footer.Text = string.format("Lv.%s • v%s • %s%s",
+		footer.Text = string.format("Lv.%s • 🎃 %s • v%s • %s%s",
 			tostring(Hub.PlayerLevel or "?"),
+			shortNum(candies),
 			SCRIPT_VERSION,
 			tostring(Hub.SyncStatus or "..."),
 			assetSuffix)
@@ -1092,6 +1095,7 @@ local Hub = {
 		gold = "rbxassetid://100751534594369",
 		gems = "rbxassetid://71405874061254",
 		summerPearls = nil,
+		halloweenCandies = nil,
 		traitReroll = nil,
 	},
 	UploadedAssets = {},
@@ -1514,6 +1518,7 @@ local function resolveCurrencyIcon(key)
 	if RES_ICON[k] then return RES_ICON[k] end
 	if RES_ICON_LOW[lk] then return RES_ICON_LOW[lk] end
 	local isPearl = lk:find("pearl", 1, true) or lk:find("summer", 1, true)
+	local isHalloween = lk:find("halloween", 1, true) or lk:find("cand", 1, true)
 	local isGold = lk:find("gold", 1, true)
 	local isGem = lk:find("gem", 1, true)
 
@@ -1540,6 +1545,29 @@ local function resolveCurrencyIcon(key)
 		local hudImg = scanGuiCurrencyIcon({ "pearl", "summerpearl", "summer_pearl" })
 		if hudImg then return hudImg end
 		if Hub.CurrencyIcons.summerPearls then return Hub.CurrencyIcons.summerPearls end
+	elseif isHalloween then
+		for rn, rimg in pairs(RES_ICON) do
+			local lrn = rn:lower()
+			if lrn:find("halloween", 1, true) or lrn:find("cand", 1, true) or lrn:find("pumpkin", 1, true) or lrn:find("spooky", 1, true) then
+				return rimg
+			end
+		end
+		for _, cand in ipairs({ "HalloweenCandies", "halloween_candies", "Halloween_Candies", "HalloweenCandy", "halloween_candy", "Candies", "candies", "Candy", "candy", "halloween_currency", "halloween_token" }) do
+			local im = itemImg(cand)
+			if im then return im end
+		end
+		if type(Items) == "table" then
+			for iid, def in pairs(Items) do
+				local hay = (tostring(iid) .. " " .. tostring(type(def) == "table" and def.name or "")):lower()
+				if hay:find("halloween", 1, true) or hay:find("cand", 1, true) then
+					local im = itemImg(iid)
+					if im then return im end
+				end
+			end
+		end
+		local hudImg = scanGuiCurrencyIcon({ "halloweencand", "halloween", "candies", "candy" })
+		if hudImg then return hudImg end
+		if Hub.CurrencyIcons.halloweenCandies then return Hub.CurrencyIcons.halloweenCandies end
 	elseif isGold then
 		return RES_ICON.Gold or RES_ICON_LOW.gold or scanGuiCurrencyIcon({ "goldreward", "gold" }) or "rbxassetid://100751534594369"
 	elseif isGem then
@@ -1560,9 +1588,11 @@ function Hub.RefreshCurrencyIcons()
 	local gImg = resolveCurrencyIcon("gold")
 	local gmImg = resolveCurrencyIcon("gems")
 	local spImg = resolveCurrencyIcon("summer_pearls")
+	local hcImg = resolveCurrencyIcon("halloween_candies")
 	if gImg then Hub.CurrencyIcons.gold = gImg end
 	if gmImg then Hub.CurrencyIcons.gems = gmImg end
 	if spImg then Hub.CurrencyIcons.summerPearls = spImg end
+	if hcImg then Hub.CurrencyIcons.halloweenCandies = hcImg end
 end
 
 local function itemModel(id)
@@ -1858,6 +1888,9 @@ function Hub.ScanAndUploadGameAssets(force)
 			if Hub.CurrencyIcons.summerPearls then
 				enqueue(Hub.CurrencyIcons.summerPearls, "currency", "Summer Pearls", 72, true)
 			end
+			if Hub.CurrencyIcons.halloweenCandies then
+				enqueue(Hub.CurrencyIcons.halloweenCandies, "currency", "Halloween Candies", 72, true)
+			end
 			if Hub.CurrencyIcons.gold then
 				enqueue(Hub.CurrencyIcons.gold, "currency", "Gold", 72, true)
 			end
@@ -2033,7 +2066,7 @@ function Hub.SnapStats()
 					if low:sub(1, 9) == "_resource" and #nm > 9 then
 						local rk = nm:sub(10)
 						t._res[rk] = v
-					elseif low:find("pearl", 1, true) or low:find("summer", 1, true) then
+					elseif low:find("pearl", 1, true) or low:find("summer", 1, true) or low:find("halloween", 1, true) or low:find("cand", 1, true) then
 						t._res[nm] = v
 					end
 				end
@@ -2071,7 +2104,7 @@ function Hub.SnapStats()
 			for id, amt in pairs(ni) do
 				if type(id) == "string" and type(amt) == "number" and amt > 0 then
 					local lid = id:lower()
-					if lid:find("pearl", 1, true) then
+					if lid:find("pearl", 1, true) or lid == "halloweencandies" or lid == "halloween_candies" then
 						if t._res[id] == nil or amt > t._res[id] then t._res[id] = amt end
 					end
 				end
@@ -2101,6 +2134,29 @@ function Hub.SnapStats()
 		pearlVal = t.resource
 	end
 	t.summer_pearls = pearlVal or 0
+
+	-- หาค่า Halloween Token (HalloweenCandies) จาก profile.resources / _stats._resourceHalloweenCandies
+	local candyVal = nil
+	for rk, rv in pairs(t._res) do
+		local lrk = rk:lower():gsub("[^a-z0-9]", "")
+		if lrk == "halloweencandies" or lrk == "halloweencandy" or lrk == "halloweentokens" or lrk == "halloweentoken" then
+			candyVal = rv
+			break
+		end
+	end
+	if candyVal == nil then
+		for rk, rv in pairs(t._res) do
+			local lrk = rk:lower()
+			if lrk:find("halloween", 1, true) or lrk:find("cand", 1, true) then
+				candyVal = rv
+				break
+			end
+		end
+	end
+	if candyVal == nil and type(t._resourceHalloweenCandies) == "number" then
+		candyVal = t._resourceHalloweenCandies
+	end
+	t.halloween_candies = candyVal or 0
 
 	pcall(Hub.RefreshCurrencyIcons)
 	Hub.CurrentStats = t
@@ -2685,7 +2741,7 @@ local function buildPayloadJson()
 	local levelVal = (Hub.PlayerLevel and Hub.PlayerLevel > 0) and Hub.PlayerLevel or nil
 	local bagLoaded = (#invOut > 0)
 	local teamLoaded = (#teamOut > 0)
-	local statsLoaded = (goldVal > 0 or gemsVal > 0 or (levelVal ~= nil and levelVal > 0) or safeNum(stats.summer_pearls) > 0 or traitTokens > 0 or curseTokens > 0 or safeNum(stats.player_xp) > 0)
+	local statsLoaded = (goldVal > 0 or gemsVal > 0 or (levelVal ~= nil and levelVal > 0) or safeNum(stats.summer_pearls) > 0 or safeNum(stats.halloween_candies) > 0 or traitTokens > 0 or curseTokens > 0 or safeNum(stats.player_xp) > 0)
 	local dataReady = statsLoaded or bagLoaded or teamLoaded
 
 	local payload = {
@@ -2700,12 +2756,14 @@ local function buildPayloadJson()
 			gold = extractAssetId(Hub.CurrencyIcons.gold),
 			gems = extractAssetId(Hub.CurrencyIcons.gems),
 			summerPearls = extractAssetId(Hub.CurrencyIcons.summerPearls),
+			halloweenCandies = extractAssetId(Hub.CurrencyIcons.halloweenCandies),
 			traitReroll = extractAssetId(Hub.CurrencyIcons.traitReroll),
 		},
 		extraStats = {
 			playerXp = safeNum(stats.player_xp),
 			resource = safeNum(stats.resource),
 			summerPearls = safeNum(stats.summer_pearls),
+			halloweenCandies = safeNum(stats.halloween_candies),
 			trophies = safeNum(stats.trophies),
 			rebirthTokens = safeNum(stats.rebirth_tokens),
 			behelitXp = safeNum(stats.behelit_xp),
@@ -2960,6 +3018,11 @@ local function mapCurrencyMeta(rawKey, stageName, stageId, stageWorld)
 		if ic then Hub.CurrencyIcons.summerPearls = ic end
 		return "summer_pearls", "Summer Pearls", "Mythic", ic
 	end
+	if lk:find("halloween", 1, true) or lk:find("cand", 1, true) then
+		local ic = resolveCurrencyIcon("halloween_candies")
+		if ic then Hub.CurrencyIcons.halloweenCandies = ic end
+		return "halloween_candies", "Halloween Candies", "Mythic", ic
+	end
 	if lk:find("rebirth", 1, true) then
 		return "rebirth_tokens", "Rebirth Token", "Secret", RES_ICON._Trait or resolveCurrencyIcon(raw)
 	end
@@ -2976,7 +3039,7 @@ local function mapCurrencyMeta(rawKey, stageName, stageId, stageWorld)
 end
 
 -- 2K v10: ดึงค่าตัวเลขรางวัลจริงจากตาราง payload ของ game_finished (กรองค่า XP สะสมของยูนิต/ไอดี/แบทเทิลพาสออก)
-local NUMTAGS = { "gold", "gem", "troph", "xp", "resource", "token", "pearl", "star", "point", "currency", "summer", "coin", "shard", "ore" }
+local NUMTAGS = { "gold", "gem", "troph", "xp", "resource", "token", "pearl", "cand", "halloween", "star", "point", "currency", "summer", "coin", "shard", "ore" }
 local STAT_SKIP = {
 	stats = true, waves_completed = true, time_taken = true, total_damage = true,
 	damage = true, kills = true, takedowns = true, wave = true,

@@ -258,9 +258,10 @@ function sanitizeCurrencyIcons(raw: unknown, fallback?: CurrencyIcons): Currency
     gold: cleanAssetId(s.gold) || fallback?.gold,
     gems: cleanAssetId(s.gems) || fallback?.gems,
     summerPearls: cleanAssetId(s.summerPearls) || fallback?.summerPearls,
+    halloweenCandies: cleanAssetId(s.halloweenCandies) || fallback?.halloweenCandies,
     traitReroll: cleanAssetId(s.traitReroll) || fallback?.traitReroll,
   };
-  return out.gold || out.gems || out.summerPearls || out.traitReroll ? out : fallback;
+  return out.gold || out.gems || out.summerPearls || out.halloweenCandies || out.traitReroll ? out : fallback;
 }
 
 function sanitizeDisconnectInfo(raw: unknown, now: number): DisconnectInfo | null {
@@ -320,6 +321,7 @@ function sanitizeExtraStats(
     playerXp: optNum(s.playerXp) ?? fallback?.playerXp,
     resource: optNum(s.resource) ?? fallback?.resource,
     summerPearls: optNum(s.summerPearls) ?? fallback?.summerPearls,
+    halloweenCandies: optNum(s.halloweenCandies) ?? fallback?.halloweenCandies,
     trophies: optNum(s.trophies) ?? fallback?.trophies,
     rebirthTokens: optNum(s.rebirthTokens) ?? fallback?.rebirthTokens,
     behelitXp: optNum(s.behelitXp) ?? fallback?.behelitXp,
@@ -419,6 +421,7 @@ function buildSnapshotFromPayload(payload: SyncPayload, existing?: AccountSnapsh
     (incomingGems ?? 0) > 0 ||
     (incomingLevel ?? 0) > 0 ||
     (incomingEx?.summerPearls ?? 0) > 0 ||
+    (incomingEx?.halloweenCandies ?? 0) > 0 ||
     (incomingEx?.traitTokens ?? 0) > 0 ||
     (incomingEx?.curseTokens ?? 0) > 0 ||
     (incomingEx?.playerXp ?? 0) > 0;
@@ -429,6 +432,7 @@ function buildSnapshotFromPayload(payload: SyncPayload, existing?: AccountSnapsh
       (existing!.gems ?? 0) > 0 ||
       (existing!.level ?? 0) > 0 ||
       (existing!.extraStats?.summerPearls ?? 0) > 0 ||
+      (existing!.extraStats?.halloweenCandies ?? 0) > 0 ||
       (existing!.extraStats?.traitTokens ?? 0) > 0 ||
       (existing!.extraStats?.playerXp ?? 0) > 0);
 

@@ -124,6 +124,7 @@ function sanitizeExtraStats(raw, fallback) {
     playerXp: optNum(raw.playerXp) ?? fallback?.playerXp,
     resource: optNum(raw.resource) ?? fallback?.resource,
     summerPearls: optNum(raw.summerPearls) ?? fallback?.summerPearls,
+    halloweenCandies: optNum(raw.halloweenCandies) ?? fallback?.halloweenCandies,
     trophies: optNum(raw.trophies) ?? fallback?.trophies,
     rebirthTokens: optNum(raw.rebirthTokens) ?? fallback?.rebirthTokens,
     behelitXp: optNum(raw.behelitXp) ?? fallback?.behelitXp,
@@ -186,7 +187,7 @@ function buildSnapshot(payload, existing) {
   const incLevel = typeof payload.level === 'number' && payload.level > 0 ? payload.level : undefined;
   const incHasCore =
     (incGold || 0) > 0 || (incGems || 0) > 0 || (incLevel || 0) > 0 ||
-    (payload.extraStats?.summerPearls || 0) > 0 || (payload.extraStats?.traitTokens || 0) > 0;
+    (payload.extraStats?.summerPearls || 0) > 0 || (payload.extraStats?.halloweenCandies || 0) > 0 || (payload.extraStats?.traitTokens || 0) > 0;
   const exHasCore =
     Boolean(existing) &&
     ((existing.gold || 0) > 0 || (existing.gems || 0) > 0 || (existing.level || 0) > 0);

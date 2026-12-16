@@ -56,6 +56,12 @@ export function TeamOverview({
     .sort((a, b) => b.totalQty - a.totalQty);
 
   const totalInventoryPieces = account.inventory.reduce((s, it) => s + it.qty, 0);
+  const halloweenCandies =
+    typeof account.extraStats?.halloweenCandies === 'number'
+      ? account.extraStats.halloweenCandies
+      : Object.entries(account.extraStats?.eventResources || {}).find(([k, v]) =>
+          /halloween|cand/i.test(k) && typeof v === 'number'
+        )?.[1] ?? 0;
   const activeUnit =
     selectedSlot !== null
       ? slots.find((s) => s.slot === selectedSlot)?.unit ?? null
@@ -77,6 +83,9 @@ export function TeamOverview({
                 {online ? 'ออนไลน์' : 'ออฟไลน์ (บันทึกค้างไว้)'}
               </span>
               {account.level ? <span>· Lv.{account.level}</span> : null}
+              <span className="font-mono tabular-nums text-orange-300">
+                · Halloween {formatNumber(halloweenCandies)}
+              </span>
               {account.userId ? <span className="font-mono">· ID {account.userId}</span> : null}
             </div>
             <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-bold tracking-tight text-white truncate">

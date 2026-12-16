@@ -155,8 +155,8 @@ export function formatRelativeTime(ts: number, now = Date.now()): string {
 
 export const ONLINE_THRESHOLD_MS = 65_000;
 
-export const SCRIPT_VERSION = '2.9.10';
-export const SCRIPT_UPDATED_AT = '15 ธ.ค. 2569 · 06:00 น. (เวลาไทย)';
+export const SCRIPT_VERSION = '2.9.11';
+export const SCRIPT_UPDATED_AT = '16 ธ.ค. 2569 · 08:10 น. (เวลาไทย)';
 
 export interface ScriptReleaseNote {
   version: string;
@@ -165,6 +165,14 @@ export interface ScriptReleaseNote {
 }
 
 export const SCRIPT_CHANGELOG: ScriptReleaseNote[] = [
+  {
+    version: '2.9.11',
+    updatedAt: '16 ธ.ค. 2569 · 08:10 น. (เวลาไทย)',
+    highlights: [
+      'เพิ่มระบบอ่านจำนวน Halloween Token (Halloween Candies) สดจาก profile.resources["HalloweenCandies"] และ _stats._resourceHalloweenCandies ส่งเข้าเว็บอัตโนมัติพร้อมไอคอนจริงจากเกม',
+      'แสดงยอด Halloween Token ต่อจากช่อง "เลเวล" บนหน้าโปรไฟล์ไอดี, ในข้อความคัดลอกสรุป, และในแถบข้อมูลสคริปต์ในเกม',
+    ],
+  },
   {
     version: '2.9.10',
     updatedAt: '15 ธ.ค. 2569 · 06:00 น. (เวลาไทย)',

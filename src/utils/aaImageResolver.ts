@@ -475,6 +475,13 @@ const CURRENCY_FILE_MAP: Record<string, string[]> = {
   summerpearls: ['File:Summer Pearls.png', 'File:Summer Pearl.png', 'File:Pearls.png', 'File:Pearl.png'],
   'summer pearls': ['File:Summer Pearls.png', 'File:Summer Pearl.png', 'File:Pearls.png', 'File:Pearl.png'],
   pearls: ['File:Summer Pearls.png', 'File:Pearls.png', 'File:Pearl.png'],
+  halloween_candies: ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png'],
+  halloweencandies: ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png'],
+  'halloween candies': ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png'],
+  halloween_candy: ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png'],
+  halloween_tokens: ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png'],
+  candies: ['File:Candies.png', 'File:Halloween Candies.png', 'File:Candy.png'],
+  candy: ['File:Candies.png', 'File:Candy.png', 'File:Halloween Candies.png'],
   trophies: ['File:Trophies.png'],
   trophy: ['File:Trophies.png'],
   trait_tokens: ['File:Reroll Token.png', 'File:TraitsReroll.png'],
@@ -546,6 +553,8 @@ export async function resolveAaImageUrl(query: AaImageQuery): Promise<string | n
         CURRENCY_FILE_MAP[lowerName] ||
         (lowerName.includes('pearl') || lowerId.includes('pearl')
           ? ['File:Summer Pearls.png', 'File:Summer Pearl.png', 'File:Pearls.png', 'File:Pearl.png']
+          : lowerName.includes('halloween') || lowerId.includes('halloween') || lowerName.includes('cand') || lowerId.includes('cand')
+            ? ['File:Halloween Candies.png', 'File:Halloween Candy.png', 'File:Candies.png', 'File:Candy.png']
           : lowerName.includes('gem')
             ? ['File:Gems.png']
             : lowerName.includes('gold')
